@@ -115,6 +115,12 @@ abstract interface class DeviceTestRunPort {
 
   Future<void> stop({String reason = 'Stopped by operator.'});
 
+  bool get canRemoveFabric;
+
+  bool get fabricRemoved;
+
+  Future<void> removeCurrentFabric();
+
   Future<DeviceTestReportV5?> buildFormalReport({
     required DateTime generatedAt,
     required bool sanitizationReviewed,

@@ -168,6 +168,81 @@ void main() {
         expect(report!.summary.result, ReportResult.passed);
       },
     );
+
+    test('removes the current fabric after a terminal Run', () async {
+      final hardware = FakeHardware();
+      final persistence = MemoryRunPersistencePort();
+      final hooks = RecordingHooksPort();
+      final ports = hardware.applicationPorts(
+        persistence: persistence,
+        secrets: FakeSecretAccessPort(makeSecrets()),
+        prompts: FakeOperatorPromptPort(),
+        clock: FakeClock(),
+        hooks: hooks,
+      );
+      final coordinator = RunCoordinator(ports: ports, timeouts: fastTimeouts);
+      addTearDown(coordinator.dispose);
+
+      await coordinator.start(startRequest(TestProfile.quick));
+
+      expect(coordinator.canRemoveFabric, isTrue);
+      expect(coordinator.fabricRemoved, isFalse);
+
+      await coordinator.removeCurrentFabric();
+
+      expect(hardware.fabric.removeCount, 1);
+      expect(hardware.operational.disconnectCount, 1);
+      expect(coordinator.canRemoveFabric, isFalse);
+      expect(coordinator.fabricRemoved, isTrue);
+      expect(
+        hooks.events.map((event) => event.type),
+        contains(RunnerEventType.fabricRemoved),
+      );
+    });
+
+    test('reconnects once before removing the current fabric', () async {
+      final hardware = FakeHardware();
+      final persistence = MemoryRunPersistencePort();
+      final ports = hardware.applicationPorts(
+        persistence: persistence,
+        secrets: FakeSecretAccessPort(makeSecrets()),
+        prompts: FakeOperatorPromptPort(),
+        clock: FakeClock(),
+      );
+      final staleConnectionCase = ScriptedCase(
+        DeviceTestId.operationalConnect,
+        (context) async {
+          context.updateExecution((execution) {
+            execution.identity = ControllerIdentity(
+              opaqueId: 'identity-main',
+              purpose: ControllerIdentityPurpose.main,
+            );
+            execution.nodeId = 1;
+            execution.connection = OperationalConnectionLease(
+              opaqueId: 'stale-connection',
+              nodeId: 1,
+              isValid: false,
+            );
+          });
+          return const TestCaseOutcome.passed();
+        },
+      );
+      final coordinator = RunCoordinator(
+        ports: ports,
+        registry: scriptedRegistry(
+          overrides: {DeviceTestId.operationalConnect: staleConnectionCase},
+        ),
+        timeouts: fastTimeouts,
+      );
+      addTearDown(coordinator.dispose);
+
+      await coordinator.start(startRequest(TestProfile.quick));
+      await coordinator.removeCurrentFabric();
+
+      expect(hardware.operational.reconnectCount, 1);
+      expect(hardware.fabric.removeCount, 1);
+      expect(hardware.operational.disconnectCount, 1);
+    });
   });
 
   group('RunCoordinator failure policy', () {

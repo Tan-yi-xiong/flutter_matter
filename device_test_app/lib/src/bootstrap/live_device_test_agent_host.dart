@@ -118,6 +118,21 @@ class LiveDeviceTestAgentHost implements DeviceTestAgentHost {
   }
 
   @override
+  Future<void> removeFabric() async {
+    await _controller.removeDeviceFabric();
+    _throwIfControllerError(
+      code: 'fabric_remove_failed',
+      message: 'The device fabric could not be removed.',
+    );
+    if (!_controller.state.fabricRemoved) {
+      throw const DeviceTestAgentHostException(
+        code: 'fabric_remove_failed',
+        message: 'The device fabric removal did not complete.',
+      );
+    }
+  }
+
+  @override
   Future<void> confirmPrompt(String promptId) async {
     _requireActivePrompt(promptId);
     await _controller.confirmPrompt();
@@ -155,6 +170,12 @@ class LiveDeviceTestAgentHost implements DeviceTestAgentHost {
 
   @override
   Future<AgentScreenshotPayload> captureScreenshot({String? label}) async {
+    if (_controller.state.screen == DeviceTestScreen.setup) {
+      throw const DeviceTestAgentHostException(
+        code: 'screenshot_unavailable',
+        message: 'Screenshots are unavailable while setup inputs are visible.',
+      );
+    }
     final AgentScreenshotPayload? screenshot;
     try {
       screenshot = await _screenshotCapture.capture();

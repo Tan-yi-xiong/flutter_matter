@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 
 import '../../domain/domain.dart';
-import '../dialogs.dart';
 import '../ui_controller.dart';
 import '../ui_keys.dart';
 import '../ui_models.dart';
@@ -19,409 +18,177 @@ class ResultsScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     final results = state.results;
+    if (results == null) {
+      return DeviceTestPage(
+        screenKey: DeviceTestUiKeys.resultsScreen,
+        title: 'Result',
+        child: Center(
+          child: FilledButton.icon(
+            key: DeviceTestUiKeys.resultsNewRun,
+            onPressed: () => controller.navigate(DeviceTestScreen.setup),
+            icon: const Icon(Icons.refresh),
+            label: const Text('Run again'),
+          ),
+        ),
+      );
+    }
+
+    final summary = results.summary;
+    final attentionRows = results.tests
+        .where(
+          (test) =>
+              test.status == DeviceTestStatus.failed ||
+              test.status == DeviceTestStatus.notRun,
+        )
+        .toList(growable: false);
+    final reportReady = results.validation.isValid;
 
     return DeviceTestPage(
       screenKey: DeviceTestUiKeys.resultsScreen,
-      title: 'Run Results',
-      leading: IconButton(
-        tooltip: 'Back to home',
-        onPressed: state.busy
-            ? null
-            : () => controller.navigate(DeviceTestScreen.home),
-        icon: const Icon(Icons.arrow_back),
-      ),
-      child: results == null
-          ? Center(
-              child: Padding(
-                padding: const EdgeInsets.all(24),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: <Widget>[
-                    const Icon(Icons.assessment_outlined, size: 48),
-                    const SizedBox(height: 12),
-                    Text(
-                      'No completed Run is available.',
-                      style: theme.textTheme.titleMedium,
-                    ),
-                    const SizedBox(height: 16),
-                    FilledButton(
-                      onPressed: () =>
-                          controller.navigate(DeviceTestScreen.setup),
-                      child: const Text('Start New Run'),
-                    ),
-                  ],
-                ),
-              ),
-            )
-          : ListView(
-              padding: const EdgeInsets.all(16),
-              children: <Widget>[
-                Center(
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 1100),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: <Widget>[
-                        Semantics(
-                          header: true,
-                          child: Text(
-                            '${results.profile.label} profile results',
-                            style: theme.textTheme.headlineSmall,
-                          ),
-                        ),
-                        const SizedBox(height: 6),
-                        Text(
-                          results.profile == TestProfile.full
-                              ? 'Full runs can produce formal PR and release evidence.'
-                              : 'Quick runs are iteration-only and must not be attached as formal evidence.',
-                          style: theme.textTheme.bodyMedium,
-                        ),
-                        if (state.errorMessage != null) ...<Widget>[
-                          const SizedBox(height: 16),
-                          ErrorBanner(message: state.errorMessage!),
-                        ],
-                        const SizedBox(height: 20),
-                        _buildSummaryCard(context, results),
-                        const SizedBox(height: 16),
-                        _buildValidationCard(context, results.validation),
-                        const SizedBox(height: 16),
-                        PresentationCard(
-                          title: 'All Tests',
-                          subtitle:
-                              'Every result is read-only. A P0 failure or skip '
-                              'is preserved as evidence.',
-                          child: SingleChildScrollView(
-                            scrollDirection: Axis.horizontal,
-                            child: DataTable(
-                              key: DeviceTestUiKeys.resultsTable,
-                              columns: const <DataColumn>[
-                                DataColumn(label: Text('Priority')),
-                                DataColumn(label: Text('Test')),
-                                DataColumn(label: Text('Status')),
-                                DataColumn(label: Text('Duration')),
-                                DataColumn(label: Text('Notes')),
-                              ],
-                              rows: <DataRow>[
-                                for (final result in results.tests)
-                                  DataRow(
-                                    cells: <DataCell>[
-                                      DataCell(
-                                        Text(
-                                          result.priority.label,
-                                          key: DeviceTestUiKeys.resultsRow(
-                                            result.testId,
-                                          ),
-                                        ),
-                                      ),
-                                      DataCell(Text(result.title)),
-                                      DataCell(
-                                        TestStatusBadge(status: result.status),
-                                      ),
-                                      DataCell(
-                                        Text(formatDuration(result.duration)),
-                                      ),
-                                      DataCell(
-                                        ConstrainedBox(
-                                          constraints: const BoxConstraints(
-                                            maxWidth: 320,
-                                          ),
-                                          child: Text(result.notes ?? '—'),
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                              ],
-                            ),
-                          ),
-                        ),
-                        const SizedBox(height: 16),
-                        PresentationCard(
-                          title: 'Artifacts',
-                          subtitle:
-                              'JSON and Markdown are generated from the same '
-                              'sanitized result object.',
-                          child: Wrap(
-                            spacing: 8,
-                            runSpacing: 8,
-                            children: <Widget>[
-                              Semantics(
-                                label: 'Share JSON device test report',
-                                button: true,
-                                enabled:
-                                    results.jsonAvailable &&
-                                    !state.busy &&
-                                    results.validation.isValid,
-                                excludeSemantics: true,
-                                child: FilledButton.icon(
-                                  key: DeviceTestUiKeys.shareJson,
-                                  onPressed:
-                                      results.jsonAvailable &&
-                                          !state.busy &&
-                                          results.validation.isValid
-                                      ? () => _share(
-                                          context,
-                                          controller.shareJsonReport,
-                                        )
-                                      : null,
-                                  icon: const Icon(Icons.data_object),
-                                  label: const Text('Share JSON'),
-                                ),
-                              ),
-                              Semantics(
-                                label: 'Share Markdown device test report',
-                                button: true,
-                                enabled:
-                                    results.markdownAvailable &&
-                                    !state.busy &&
-                                    results.validation.isValid,
-                                excludeSemantics: true,
-                                child: OutlinedButton.icon(
-                                  key: DeviceTestUiKeys.shareMarkdown,
-                                  onPressed:
-                                      results.markdownAvailable &&
-                                          !state.busy &&
-                                          results.validation.isValid
-                                      ? () => _share(
-                                          context,
-                                          controller.shareMarkdownReport,
-                                        )
-                                      : null,
-                                  icon: const Icon(Icons.description_outlined),
-                                  label: const Text('Share Markdown'),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        const SizedBox(height: 16),
-                        PresentationCard(
-                          title: 'Cleanup and Next Run',
-                          child: Wrap(
-                            spacing: 8,
-                            runSpacing: 8,
-                            children: <Widget>[
-                              Semantics(
-                                label: 'Purge stored controller secrets',
-                                button: true,
-                                enabled: state.hasStoredSecrets && !state.busy,
-                                excludeSemantics: true,
-                                child: OutlinedButton.icon(
-                                  key: DeviceTestUiKeys.resultsPurgeSecrets,
-                                  onPressed:
-                                      state.hasStoredSecrets && !state.busy
-                                      ? () => _purge(context)
-                                      : null,
-                                  icon: const Icon(
-                                    Icons.delete_forever_outlined,
-                                  ),
-                                  label: const Text('Purge Secrets'),
-                                ),
-                              ),
-                              Semantics(
-                                label: 'Start a new device test setup',
-                                button: true,
-                                enabled: !state.busy,
-                                excludeSemantics: true,
-                                child: FilledButton.icon(
-                                  key: DeviceTestUiKeys.resultsNewRun,
-                                  onPressed: state.busy
-                                      ? null
-                                      : () => controller.navigate(
-                                          DeviceTestScreen.setup,
-                                        ),
-                                  icon: const Icon(Icons.add),
-                                  label: const Text('New Run'),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        const SizedBox(height: 24),
-                      ],
-                    ),
-                  ),
-                ),
-              ],
-            ),
-    );
-  }
-
-  Widget _buildSummaryCard(BuildContext context, ResultsViewModel results) {
-    final summary = results.summary;
-    return PresentationCard(
-      title: 'Summary',
-      child: summary == null
-          ? const InfoBanner(
-              message: 'No validated summary is available for this Run.',
-              icon: Icons.pending_outlined,
-            )
-          : Semantics(
-              key: DeviceTestUiKeys.resultsSummary,
-              container: true,
-              label:
-                  'Overall result ${summary.result.label}. '
-                  '${summary.passed} passed, ${summary.failed} failed, '
-                  '${summary.notRun} not run.',
-              excludeSemantics: true,
+      title: 'Result',
+      child: ListView(
+        padding: const EdgeInsets.all(20),
+        children: <Widget>[
+          Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 720),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: <Widget>[
-                  Row(
-                    children: <Widget>[
-                      ReportResultBadge(result: summary.result),
-                      const Spacer(),
-                      Text('${summary.total} tests'),
+                  if (state.errorMessage != null) ...<Widget>[
+                    ErrorBanner(message: state.errorMessage!),
+                    const SizedBox(height: 16),
+                  ],
+                  if (summary != null)
+                    Semantics(
+                      key: DeviceTestUiKeys.resultsSummary,
+                      container: true,
+                      label:
+                          '${summary.result.label}: '
+                          '${summary.passed} passed, ${summary.failed} failed, '
+                          '${summary.notRun} not run',
+                      excludeSemantics: true,
+                      child: Row(
+                        children: <Widget>[
+                          ReportResultBadge(result: summary.result),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Text(
+                              '${summary.passed} passed · '
+                              '${summary.failed} failed · '
+                              '${summary.notRun} not run',
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  if (attentionRows.isEmpty) ...<Widget>[
+                    const SizedBox(height: 20),
+                    Text(
+                      'All ${results.tests.length} tests passed.',
+                      style: Theme.of(context).textTheme.headlineSmall,
+                    ),
+                  ] else ...<Widget>[
+                    const SizedBox(height: 20),
+                    for (final result in attentionRows) ...<Widget>[
+                      _AttentionRow(result: result),
+                      const SizedBox(height: 8),
                     ],
-                  ),
-                  const SizedBox(height: 16),
-                  Row(
+                  ],
+                  if (results.validation.status ==
+                      ReportUiValidationStatus.invalid) ...<Widget>[
+                    const SizedBox(height: 16),
+                    ErrorBanner(message: results.validation.message),
+                  ],
+                  if (state.fabricRemoved) ...<Widget>[
+                    const SizedBox(height: 16),
+                    const InfoBanner(
+                      icon: Icons.link_off,
+                      message:
+                          'Fabric removed from the device for this controller.',
+                    ),
+                  ],
+                  const SizedBox(height: 24),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
                     children: <Widget>[
-                      Expanded(
-                        child: _CountTile(
-                          label: 'Passed',
-                          value: summary.passed,
-                          icon: Icons.check_circle_outline,
+                      if (state.canRemoveFabric)
+                        OutlinedButton.icon(
+                          key: DeviceTestUiKeys.removeFabric,
+                          onPressed: state.busy
+                              ? null
+                              : controller.removeDeviceFabric,
+                          icon: const Icon(Icons.link_off),
+                          label: const Text('Remove fabric'),
                         ),
+                      OutlinedButton.icon(
+                        key: DeviceTestUiKeys.shareJson,
+                        onPressed:
+                            reportReady && results.jsonAvailable && !state.busy
+                            ? controller.shareJsonReport
+                            : null,
+                        icon: const Icon(Icons.data_object),
+                        label: const Text('JSON'),
                       ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: _CountTile(
-                          label: 'Failed',
-                          value: summary.failed,
-                          icon: Icons.cancel_outlined,
-                        ),
+                      OutlinedButton.icon(
+                        key: DeviceTestUiKeys.shareMarkdown,
+                        onPressed:
+                            reportReady &&
+                                results.markdownAvailable &&
+                                !state.busy
+                            ? controller.shareMarkdownReport
+                            : null,
+                        icon: const Icon(Icons.description_outlined),
+                        label: const Text('Markdown'),
                       ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: _CountTile(
-                          label: 'Not run',
-                          value: summary.notRun,
-                          icon: Icons.remove_circle_outline,
-                        ),
+                      FilledButton.icon(
+                        key: DeviceTestUiKeys.resultsNewRun,
+                        onPressed: state.busy
+                            ? null
+                            : () => controller.navigate(DeviceTestScreen.setup),
+                        icon: const Icon(Icons.refresh),
+                        label: const Text('Run again'),
                       ),
                     ],
                   ),
                 ],
               ),
             ),
-    );
-  }
-
-  Widget _buildValidationCard(
-    BuildContext context,
-    ReportValidationViewModel validation,
-  ) {
-    final colors = Theme.of(context).colorScheme;
-    final (IconData icon, Color color) = switch (validation.status) {
-      ReportUiValidationStatus.valid => (
-        Icons.verified_outlined,
-        colors.primary,
-      ),
-      ReportUiValidationStatus.invalid => (Icons.error_outline, colors.error),
-      ReportUiValidationStatus.notApplicable => (
-        Icons.info_outline,
-        colors.tertiary,
-      ),
-      ReportUiValidationStatus.unavailable => (
-        Icons.pending_outlined,
-        colors.onSurfaceVariant,
-      ),
-    };
-    return Semantics(
-      key: DeviceTestUiKeys.resultsValidation,
-      container: true,
-      label: 'Report validation: ${validation.message}',
-      excludeSemantics: true,
-      child: PresentationCard(
-        title: 'Report Validation',
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: <Widget>[
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: <Widget>[
-                Icon(icon, color: color),
-                const SizedBox(width: 8),
-                Expanded(child: Text(validation.message)),
-              ],
-            ),
-            if (validation.issues.isNotEmpty) ...<Widget>[
-              const SizedBox(height: 12),
-              for (final issue in validation.issues)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 4),
-                  child: Text('• $issue'),
-                ),
-            ],
-          ],
-        ),
-      ),
-    );
-  }
-
-  Future<void> _share(
-    BuildContext context,
-    Future<void> Function() action,
-  ) async {
-    try {
-      await action();
-    } on Object {
-      if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Report artifacts could not be shared.'),
           ),
-        );
-      }
-    }
-  }
-
-  Future<void> _purge(BuildContext context) async {
-    final confirmed = await showPurgeSecretsDialog(context);
-    if (!confirmed || !context.mounted) {
-      return;
-    }
-    try {
-      await controller.purgeSecrets();
-    } on Object {
-      if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Secrets could not be purged.')),
-        );
-      }
-    }
+        ],
+      ),
+    );
   }
 }
 
-class _CountTile extends StatelessWidget {
-  const _CountTile({
-    required this.label,
-    required this.value,
-    required this.icon,
-  });
+class _AttentionRow extends StatelessWidget {
+  const _AttentionRow({required this.result});
 
-  final String label;
-  final int value;
-  final IconData icon;
+  final TestProgressViewModel result;
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      decoration: BoxDecoration(
-        color: Theme.of(context).colorScheme.surfaceContainerHighest,
-        borderRadius: BorderRadius.circular(12),
-      ),
-      padding: const EdgeInsets.all(12),
-      child: Column(
-        children: <Widget>[
-          Icon(icon),
-          const SizedBox(height: 4),
-          Text('$value', style: Theme.of(context).textTheme.titleLarge),
-          Text(label),
-        ],
-      ),
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: <Widget>[
+        TestStatusBadge(status: result.status),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              Text(
+                result.title,
+                style: Theme.of(context).textTheme.titleMedium,
+              ),
+              if (result.notes case final notes?)
+                Text(notes, style: Theme.of(context).textTheme.bodySmall),
+            ],
+          ),
+        ),
+      ],
     );
   }
 }

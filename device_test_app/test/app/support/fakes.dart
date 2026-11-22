@@ -86,7 +86,6 @@ class FakeWifiSetup implements WifiSetupPort {
   WifiSetupPrefill prefill = const WifiSetupPrefill(
     currentSsid: 'Test Wi-Fi',
     password: 'cached-secret',
-    manualSsidRequired: false,
   );
   int clearCount = 0;
   String? rememberedSsid;
@@ -107,10 +106,7 @@ class FakeWifiSetup implements WifiSetupPort {
   @override
   Future<void> clear() async {
     clearCount++;
-    prefill = WifiSetupPrefill(
-      currentSsid: prefill.currentSsid,
-      manualSsidRequired: prefill.manualSsidRequired,
-    );
+    prefill = WifiSetupPrefill(currentSsid: prefill.currentSsid);
   }
 }
 
@@ -186,8 +182,14 @@ class FakeDeviceTestRunner implements DeviceTestRunPort {
   DeviceTestReportV5? reportToBuild;
   int buildReportCount = 0;
   int cleanupCount = 0;
+  int removeFabricCount = 0;
   RunStartRequest? startRequest;
   bool disposed = false;
+  @override
+  bool canRemoveFabric = false;
+  @override
+  bool fabricRemoved = false;
+  Object? removeFabricError;
 
   @override
   RunnerStateSnapshot get snapshot =>
@@ -236,6 +238,16 @@ class FakeDeviceTestRunner implements DeviceTestRunPort {
 
   @override
   Future<void> stop({String reason = 'Stopped by operator.'}) async {}
+
+  @override
+  Future<void> removeCurrentFabric() async {
+    removeFabricCount++;
+    if (removeFabricError != null) {
+      throw removeFabricError!;
+    }
+    fabricRemoved = true;
+    canRemoveFabric = false;
+  }
 
   @override
   Future<DeviceTestReportV5?> buildFormalReport({

@@ -13,20 +13,16 @@ abstract class DeviceTestUiController extends ChangeNotifier {
 
   Future<void> startRun(DeviceTestSetupRequest request);
 
-  /// Records an operator-confirmed commissionee reset after a finished Run.
-  Future<void> confirmCommissioneeReset();
+  /// Removes this controller's fabric from the commissioned device.
+  Future<void> removeDeviceFabric();
 
   Future<WifiSetupPrefill> loadWifiSetupPrefill();
-
-  Future<void> clearWifiCredentials();
 
   Future<void> confirmPrompt();
 
   Future<void> skipPrompt(String reason);
 
   Future<void> failPrompt(String reason);
-
-  Future<void> purgeSecrets();
 
   Future<void> shareJsonReport();
 

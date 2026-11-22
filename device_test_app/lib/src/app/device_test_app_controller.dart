@@ -88,7 +88,6 @@ class DeviceTestAppController extends ChangeNotifier
   DeviceTestAppBootstrap? _bootstrap;
   RunSession? _activeSession;
   RunnerStateSnapshot? _lastRunnerSnapshot;
-  RecentRunViewModel? _recentRun;
   ReportValidationViewModel _reportValidation = const ReportValidationViewModel(
     status: ReportUiValidationStatus.unavailable,
     message: 'No formal report is available yet.',
@@ -98,7 +97,6 @@ class DeviceTestAppController extends ChangeNotifier
   DeviceTestReportFiles? _reportFiles;
   String? _markdownContents;
   String? _secretRunId;
-  int _operatorEventSequence = 0;
   String? _reportAttemptedRunId;
   Future<void>? _initialization;
   bool _runInFlight = false;
@@ -263,6 +261,8 @@ class DeviceTestAppController extends ChangeNotifier
         prompt: null,
         results: null,
         hasStoredSecrets: true,
+        canRemoveFabric: false,
+        fabricRemoved: false,
       );
       _runInFlight = true;
       unawaited(_launchRun(startRequest));
@@ -287,7 +287,6 @@ class DeviceTestAppController extends ChangeNotifier
   @override
   Future<WifiSetupPrefill> loadWifiSetupPrefill() => _wifiSetup.loadPrefill();
 
-  @override
   Future<void> clearWifiCredentials() => _wifiSetup.clear();
 
   Future<void> _launchRun(RunStartRequest request) async {
@@ -347,7 +346,6 @@ class DeviceTestAppController extends ChangeNotifier
     }
   }
 
-  @override
   Future<void> purgeSecrets() async {
     final runId = _secretRunId ?? _activeSession?.id;
     if (runId == null) {
@@ -372,29 +370,40 @@ class DeviceTestAppController extends ChangeNotifier
     }
   }
 
-  /// Operator-confirmed commissionee cleanup after a finished Run.
-  ///
-  /// The physical (or virtual) device reset stays a human action; this only
-  /// purges the Run's stored provisioning secrets and records the event so
-  /// the Agent bridge can observe that cleanup happened.
   @override
-  Future<void> confirmCommissioneeReset() async {
-    final session = _activeSession;
-    if (session == null || !session.phase.isTerminal) {
-      _setError('A commissionee reset is only available after a finished Run.');
+  Future<void> removeDeviceFabric() async {
+    if (_runInFlight || !_runner.canRemoveFabric) {
+      _setError('Fabric removal is only available after a commissioned Run.');
       return;
     }
-    await purgeSecrets();
-    final event = RunnerEvent(
-      sequence: _operatorEventSequence++,
-      type: RunnerEventType.commissioneeResetConfirmed,
-      timestamp: _clock.now(),
-      message: 'Operator confirmed the commissionee factory reset.',
-      runId: session.id,
-      testId: null,
-    );
-    if (!_eventController.isClosed) {
-      _eventController.add(event);
+    _setState(busy: true, errorMessage: null);
+    try {
+      await _runner.removeCurrentFabric();
+      final runId = _secretRunId ?? _activeSession?.id;
+      var secretsPurged = true;
+      if (runId != null) {
+        try {
+          await _secrets.purge(runId);
+          _secretRunId = null;
+        } on Object {
+          secretsPurged = false;
+        }
+      }
+      _publishProjection();
+      _setState(
+        busy: false,
+        hasStoredSecrets: secretsPurged ? false : _state.hasStoredSecrets,
+        errorMessage: secretsPurged
+            ? null
+            : 'Fabric removed, but stored provisioning secrets could not be purged.',
+      );
+    } on FabricException catch (error) {
+      _setState(
+        busy: false,
+        errorMessage: 'Fabric removal failed (${error.code.wireName}).',
+      );
+    } on Object {
+      _setState(busy: false, errorMessage: 'Fabric removal failed.');
     }
   }
 
@@ -432,8 +441,13 @@ class DeviceTestAppController extends ChangeNotifier
     _activeSession = session;
     _publishProjection();
     if (session.phase.isTerminal) {
-      // The Run is complete: release the UI so navigation and results work.
-      _setState(busy: false);
+      // The Run is complete: land directly on the result summary.
+      _setState(
+        screen: DeviceTestScreen.results,
+        busy: false,
+        canRemoveFabric: _runner.canRemoveFabric,
+        fabricRemoved: _runner.fabricRemoved,
+      );
       unawaited(_ensureFormalReport(session));
     }
   }
@@ -459,6 +473,8 @@ class DeviceTestAppController extends ChangeNotifier
         activeRun: null,
         prompt: prompt == null ? null : _toRunnerPrompt(prompt),
         results: null,
+        canRemoveFabric: false,
+        fabricRemoved: _runner.fabricRemoved,
       );
       return;
     }
@@ -469,7 +485,8 @@ class DeviceTestAppController extends ChangeNotifier
       activeRun: activeRun,
       prompt: prompt == null ? null : _toRunnerPrompt(prompt),
       results: results,
-      recentRun: session.phase.isTerminal ? _toRecentRun(session) : _recentRun,
+      canRemoveFabric: _runner.canRemoveFabric,
+      fabricRemoved: _runner.fabricRemoved,
     );
   }
 
@@ -547,19 +564,6 @@ class DeviceTestAppController extends ChangeNotifier
       jsonAvailable: filesAvailable,
       markdownAvailable: filesAvailable,
     );
-  }
-
-  RecentRunViewModel _toRecentRun(RunSession session) {
-    final summary = ReportSummary.calculate(session.orderedResults);
-    final recent = RecentRunViewModel(
-      profile: session.profile,
-      summary: summary,
-      completedAt: session.updatedAt,
-      formalEvidence:
-          session.profile == TestProfile.full && _reportValidation.isValid,
-    );
-    _recentRun = recent;
-    return recent;
   }
 
   Future<void> _ensureFormalReport(RunSession session) async {
@@ -660,9 +664,10 @@ class DeviceTestAppController extends ChangeNotifier
     Object? preflightChecks = _keep,
     Object? activeRun = _keep,
     Object? prompt = _keep,
-    Object? recentRun = _keep,
     Object? results = _keep,
     bool? hasStoredSecrets,
+    bool? canRemoveFabric,
+    bool? fabricRemoved,
   }) {
     if (_closed) {
       return;
@@ -685,13 +690,12 @@ class DeviceTestAppController extends ChangeNotifier
       prompt: identical(prompt, _keep)
           ? _state.prompt
           : prompt as RunnerPromptViewModel?,
-      recentRun: identical(recentRun, _keep)
-          ? _state.recentRun
-          : recentRun as RecentRunViewModel?,
       results: identical(results, _keep)
           ? _state.results
           : results as ResultsViewModel?,
       hasStoredSecrets: hasStoredSecrets ?? _state.hasStoredSecrets,
+      canRemoveFabric: canRemoveFabric ?? _state.canRemoveFabric,
+      fabricRemoved: fabricRemoved ?? _state.fabricRemoved,
     );
     _state = next;
     notifyListeners();

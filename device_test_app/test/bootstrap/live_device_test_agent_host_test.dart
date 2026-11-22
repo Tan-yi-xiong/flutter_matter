@@ -91,6 +91,37 @@ void main() {
     expect(harness.secrets.saved, savedBefore);
   });
 
+  test(
+    'remove_fabric sends the device command and purges Run secrets',
+    () async {
+      final harness = buildHarness(schemaJson: schemaJson);
+      addTearDown(harness.close);
+      await harness.controller.initialize();
+      await harness.controller.startRun(setupRequest());
+      await pumpEventQueue();
+
+      harness.runner.canRemoveFabric = true;
+      harness.runner.emit(terminalSnapshot());
+      await pumpEventQueue();
+
+      final host = LiveDeviceTestAgentHost(
+        controller: harness.controller,
+        runner: harness.runner,
+        screenshotCapture: WidgetScreenshotCapture(boundaryKey: GlobalKey()),
+      );
+      final handler = DeviceTestAgentCommandHandler(host: host);
+      final outcome = await handler.handle(
+        _command(AgentCommandNames.removeFabric, const <String, Object?>{}),
+      );
+      await pumpEventQueue();
+
+      expect(outcome.status, AgentCommandStatus.completed);
+      expect(harness.runner.removeFabricCount, 1);
+      expect(harness.controller.state.fabricRemoved, isTrue);
+      expect(harness.controller.state.hasStoredSecrets, isFalse);
+    },
+  );
+
   test('maps missing setup fields to a field-only validation error', () async {
     final harness = buildHarness(schemaJson: schemaJson);
     addTearDown(harness.close);
@@ -162,11 +193,13 @@ void main() {
       await expectLater(
         host.captureScreenshot(),
         throwsA(
-          isA<DeviceTestAgentHostException>().having(
-            (error) => error.code,
-            'code',
-            'screenshot_unavailable',
-          ),
+          isA<DeviceTestAgentHostException>()
+              .having((error) => error.code, 'code', 'screenshot_unavailable')
+              .having(
+                (error) => error.message,
+                'message',
+                contains('setup inputs'),
+              ),
         ),
       );
       await expectLater(

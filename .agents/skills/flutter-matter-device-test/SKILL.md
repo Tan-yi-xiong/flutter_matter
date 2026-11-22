@@ -21,13 +21,13 @@ Run `flutter_matter` device validation without guessing which phone or commissio
 10. `quick` contains four iteration tests and is never formal evidence. Formal PR/release evidence requires a completed `full` run with all 7 fixed tests.
 11. Never retry a failed P0 test in the same Run to manufacture a passing result.
 12. Do not put full UDIDs, serial numbers, SSIDs, passwords, setup codes, onboarding payloads, certificates, private keys, or raw logs in reports, screenshots, or PR text.
-13. Use structured state first. Take a screenshot only when semantic state is insufficient for a decision.
+13. Use structured state first. Never request a screenshot while setup inputs are visible; they are plaintext and the bridge returns `screenshot_unavailable`. Take a screenshot only after the app reaches the runner or result screen and semantic state is insufficient for a decision.
 14. Hardware-in-the-loop CI is out of scope. Reports are manually attached to the PR and must match its head commit.
 
 ## Preconditions
 
 - The dedicated device-test app is built and installed on the selected controller.
-- A Matter On/Off commissionee is available with an open commissioning window. A factory reset is not required before a Run; devices accumulate one fabric per Run, so prefer resetting the commissionee after a finished Run (the app offers an optional post-Run reset action).
+- A Matter On/Off commissionee is available with an open commissioning window. A factory reset is not required before a Run; devices accumulate one fabric per Run, so remove this controller's fabric or reset the commissionee after a finished Run.
 - The commissionee is discoverable by the Matter SDK through its supported commissioning transports.
 - The controller has connectivity to the target Wi-Fi network for provisioning and the CASE/control stage.
 - The Mac and phones share a trusted private LAN that permits the WebSocket connection.
@@ -234,7 +234,7 @@ fvm dart run tool/device_test_agent.dart wait --for state --value running --time
 fvm dart run tool/device_test_agent.dart wait --for state --value passed --timeout-seconds 1800
 ```
 
-Use a screenshot only when semantic state is insufficient:
+Use a screenshot only after the app reaches the runner or result screen and semantic state is insufficient. Setup screenshots are deliberately blocked because the setup code, SSID, and password are displayed in plaintext:
 
 ```bash
 fvm dart run tool/device_test_agent.dart screenshot \
@@ -263,7 +263,7 @@ Verify:
 
 1. `plugin_commit` equals `git rev-parse HEAD` for the tested PR.
 2. The run mode is `full`.
-3. The report schema version is `4`.
+3. The report schema version is `5`.
 4. `vendor_id` and `product_id` are present, and `network_transport` is `wifi`.
 5. No commissioning-transport field is present.
 6. All P0 test IDs are `passed`.
@@ -284,17 +284,25 @@ You may retry a command when the failure is clearly a command-delivery failure a
 
 P1 results may be `not_run` with a concrete reason. P1 failures require explicit maintainer risk acceptance.
 
-### Post-Run commissionee reset (optional)
+### Post-Run fabric removal (optional)
 
-After a Run reaches a terminal phase, the Runner screen offers a Commissionee cleanup card. The operator factory-resets the commissionee (or resets the virtual device), confirms through the in-app dialog, and the app purges that Run's provisioning secrets and emits a `commissioneeResetConfirmed` bridge event. This is optional and never blocks evidence collection; it keeps fabric slots available for the next Run.
+After a Run reaches a terminal phase with a known controller identity and commissioned node ID, the result screen offers **Remove fabric**. The action has no confirmation dialog and invokes Matter `OperationalCredentials.RemoveFabric` for this controller. On success it purges that Run's provisioning secrets and emits a `fabricRemoved` bridge event. It does not factory-reset the commissionee or erase all device-side Wi-Fi configuration. This action is optional and never blocks evidence collection; it keeps fabric slots available for the next Run. If it is unavailable or fails, ask the operator to factory-reset or recommission the commissionee.
 
 ## Step 9: Purge reminder
 
 After collecting evidence, remind the user to clean up:
 
-- Remove the test fabric from the controller.
-- Factory-reset or recommission the commissionee as appropriate.
-- Clear test-only Wi-Fi credentials through the app's explicit cache-clear action when they are no longer needed.
+- Use the Agent command when `can_remove_fabric` is true; it sends `OperationalCredentials.RemoveFabric` to the device and purges Run secrets only after the device command succeeds:
+
+```bash
+fvm dart run tool/device_test_agent.dart command \
+  --name remove_fabric \
+  --command-id <stable-remove-fabric-command-id>
+```
+
+- Confirm through structured state that `fabric_removed` becomes true. The result-screen **Remove fabric** button uses the same device command path.
+- Factory-reset or recommission the commissionee when fabric removal is unavailable or the operator wants a full reset.
+- Clear test-only app data when cached Wi-Fi credentials are no longer needed. On iOS, uninstalling the app is not a guaranteed Keychain purge.
 - Purge app secrets through the command interface after the Run is no longer active:
 
 ```bash
@@ -327,7 +335,7 @@ Do not execute destructive purge steps without user confirmation.
 | `cleanup_failed` | Do not start the Run. Preserve the local state and report the cleanup failure. |
 | `commissioning_failed` | Preserve the failure. Do not retry commissioning in the same Run. |
 | `report_not_ready` | Wait for the Report validation state to become valid, then retry `report`. |
-| `screenshot_unavailable` | Use the host platform screenshot fallback and inspect the current state. |
+| `screenshot_unavailable` | If setup is visible, do not bypass the block or capture plaintext credentials; inspect structured state only. On runner or result screens, use the host platform screenshot fallback if needed. |
 | `plugin_commit_mismatch` | Rebuild/reinstall from the PR head and start a fresh Run; do not attach the report. |
 | `report_sensitive_data` | Do not attach the report. Remove the invalid copy, correct the source, regenerate, and re-review. |
 | `wait_timeout` | Inspect `status` and semantic state; use a screenshot only if needed. Do not silently change devices. |

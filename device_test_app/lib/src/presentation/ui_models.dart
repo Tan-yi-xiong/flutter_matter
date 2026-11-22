@@ -4,7 +4,7 @@ import '../domain/domain.dart';
 import '../report/report.dart';
 
 /// Top-level surfaces owned by the presentation layer.
-enum DeviceTestScreen { home, setup, runner, results }
+enum DeviceTestScreen { setup, runner, results }
 
 /// Presentation states for preflight checks reported by platform adapters.
 enum PreflightStatus { passed, warning, failed }
@@ -124,21 +124,6 @@ class RunnerPromptViewModel {
   final bool skipRequiresReason;
 }
 
-/// Compact summary of the most recent completed Run.
-class RecentRunViewModel {
-  const RecentRunViewModel({
-    required this.profile,
-    required this.summary,
-    required this.completedAt,
-    required this.formalEvidence,
-  });
-
-  final TestProfile profile;
-  final ReportSummary summary;
-  final DateTime completedAt;
-  final bool formalEvidence;
-}
-
 /// Validation feedback for the report generated from a completed Run.
 class ReportValidationViewModel {
   const ReportValidationViewModel({
@@ -176,16 +161,17 @@ class ResultsViewModel {
 /// Complete presentation state consumed by [DeviceTestAppShell].
 class DeviceTestUiState {
   const DeviceTestUiState({
-    this.screen = DeviceTestScreen.home,
+    this.screen = DeviceTestScreen.setup,
     this.busy = false,
     this.errorMessage,
     this.controllerInfo,
     this.preflightChecks = const <PreflightCheckViewModel>[],
     this.activeRun,
     this.prompt,
-    this.recentRun,
     this.results,
     this.hasStoredSecrets = false,
+    this.canRemoveFabric = false,
+    this.fabricRemoved = false,
   });
 
   final DeviceTestScreen screen;
@@ -195,9 +181,10 @@ class DeviceTestUiState {
   final List<PreflightCheckViewModel> preflightChecks;
   final ActiveRunViewModel? activeRun;
   final RunnerPromptViewModel? prompt;
-  final RecentRunViewModel? recentRun;
   final ResultsViewModel? results;
   final bool hasStoredSecrets;
+  final bool canRemoveFabric;
+  final bool fabricRemoved;
 }
 
 /// Editable setup values kept only in the setup screen.
@@ -222,15 +209,10 @@ class DeviceTestSetupDraft {
 /// This object is never copied into [DeviceTestUiState], Agent state, logs, or
 /// reports.
 class WifiSetupPrefill {
-  const WifiSetupPrefill({
-    this.currentSsid,
-    this.password = '',
-    this.manualSsidRequired = true,
-  });
+  const WifiSetupPrefill({this.currentSsid, this.password = ''});
 
   final String? currentSsid;
   final String password;
-  final bool manualSsidRequired;
 }
 
 /// Validated setup request handed to the application coordinator.
@@ -289,8 +271,8 @@ extension PreflightStatusPresentation on PreflightStatus {
 extension TestProfilePresentation on TestProfile {
   String get label => this == TestProfile.quick ? 'Quick' : 'Full';
   String get description => this == TestProfile.quick
-      ? 'Five-test iteration smoke run. Not formal evidence.'
-      : 'All twelve tests. Required for formal evidence.';
+      ? 'Four-test iteration smoke run. Not formal evidence.'
+      : 'All seven tests. Required for formal evidence.';
 }
 
 extension DeviceTestStatusPresentation on DeviceTestStatus {

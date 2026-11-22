@@ -9,9 +9,9 @@ Formal evidence requires the `full` profile and a real Matter commissionee. The 
 
 ## Schema
 
-The current schema version is `4`. Versions `1`, `2`, and `3` are retired and must not be accepted as device evidence.
+The current schema version is `5`. Versions `1` through `4` are retired and must not be accepted as device evidence.
 
-Keep these aligned at version 4:
+Keep these aligned at version 5:
 
 - [JSON Schema](device-test-report.schema.json)
 - [Example report](device-test-report.example.json)
@@ -64,7 +64,7 @@ All 7 IDs must appear exactly once in `tests`. Priority is derived from the ID a
 - `passed`: `network_transport` is `wifi`, every P0 is `passed`, and every P1 is `passed` or `not_run` with a reason.
 - `failed`: any test is `failed`.
 - `not_run`: any P0 is `not_run`.
-- Counts derive from the 8 entries in `tests` and must total 8.
+- Counts derive from the 7 entries in `tests` and must total 7.
 - A P1 failure is valid report data and requires maintainer review.
 
 ## Markdown summary
@@ -106,7 +106,7 @@ The device-test app must:
 8. Apply the sanitization policy before writing evidence.
 9. Validate its JSON against the schema before declaring the report complete.
 
-The post-Run cleanup card purges Run secrets and emits operator confirmation. It does not reset the commissionee. Every Run adds a fabric, so factory-reset the commissionee or remove the fabric before the next clean cycle.
+Every Run adds a fabric. When the completed Run has a known controller identity and node ID, the result screen offers **Remove fabric**. The no-confirmation action invokes Matter `OperationalCredentials.RemoveFabric` for this controller and purges Run secrets on success. It does not factory-reset the commissionee or erase all device-side Wi-Fi configuration. If the action is unavailable or fails, factory-reset the commissionee before the next clean cycle.
 
 ## Pull request submission
 

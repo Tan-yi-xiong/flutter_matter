@@ -115,6 +115,15 @@ class LiveDeviceTestRunner implements DeviceTestRunPort {
       coordinator.stop(reason: reason);
 
   @override
+  bool get canRemoveFabric => coordinator.canRemoveFabric;
+
+  @override
+  bool get fabricRemoved => coordinator.fabricRemoved;
+
+  @override
+  Future<void> removeCurrentFabric() => coordinator.removeCurrentFabric();
+
+  @override
   Future<DeviceTestReportV5?> buildFormalReport({
     required DateTime generatedAt,
     required bool sanitizationReviewed,
@@ -171,13 +180,12 @@ class LiveWifiSetup implements WifiSetupPort {
   Future<WifiSetupPrefill> loadPrefill() async {
     final currentSsid = await _ssidReader.read();
     if (currentSsid == null) {
-      return const WifiSetupPrefill(manualSsidRequired: true);
+      return const WifiSetupPrefill();
     }
     final cached = await _cache.load();
     return WifiSetupPrefill(
       currentSsid: currentSsid,
       password: cached?.ssid == currentSsid ? cached!.password : '',
-      manualSsidRequired: false,
     );
   }
 

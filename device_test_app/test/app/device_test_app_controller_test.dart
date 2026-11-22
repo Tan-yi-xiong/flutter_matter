@@ -77,7 +77,6 @@ void main() {
 
     expect(prefill.currentSsid, 'Test Wi-Fi');
     expect(prefill.password, 'cached-secret');
-    expect(prefill.manualSsidRequired, isFalse);
     expect(harness.controller.state.hasStoredSecrets, isFalse);
   });
 
@@ -115,7 +114,7 @@ void main() {
 
     expect(harness.runner.cleanupCount, 1);
     expect(harness.secrets.log, contains('secret.purgeAllStored'));
-    expect(harness.controller.state.screen, DeviceTestScreen.home);
+    expect(harness.controller.state.screen, DeviceTestScreen.setup);
     expect(harness.controller.state.activeRun, isNull);
     expect(harness.controller.state.hasStoredSecrets, isFalse);
   });
@@ -137,7 +136,7 @@ void main() {
     );
     expect(harness.controller.state.results?.jsonAvailable, isFalse);
     expect(harness.controller.state.results?.markdownAvailable, isFalse);
-    expect(harness.controller.state.recentRun?.formalEvidence, isFalse);
+    expect(harness.controller.state.screen, DeviceTestScreen.results);
   });
 
   test('releases busy and allows navigation when the Run completes', () async {
@@ -153,10 +152,10 @@ void main() {
     await pumpEventQueue();
 
     expect(harness.controller.state.busy, isFalse);
-    expect(harness.controller.state.screen, DeviceTestScreen.runner);
+    expect(harness.controller.state.screen, DeviceTestScreen.results);
 
-    harness.controller.navigate(DeviceTestScreen.home);
-    expect(harness.controller.state.screen, DeviceTestScreen.home);
+    harness.controller.navigate(DeviceTestScreen.setup);
+    expect(harness.controller.state.screen, DeviceTestScreen.setup);
   });
 
   test('full Runs validate, write, share, and purge from one report', () async {
@@ -181,7 +180,6 @@ void main() {
     );
     expect(harness.controller.state.results?.jsonAvailable, isTrue);
     expect(harness.controller.state.results?.markdownAvailable, isTrue);
-    expect(harness.controller.state.recentRun?.formalEvidence, isTrue);
     expect(harness.controller.formalReportJson, report.toJson());
 
     await harness.controller.shareJsonReport();
@@ -194,5 +192,50 @@ void main() {
     await harness.controller.purgeSecrets();
     expect(harness.secrets.log, contains('secret.purge:$testRunId'));
     expect(harness.controller.state.hasStoredSecrets, isFalse);
+  });
+
+  test('removes the commissioned fabric and purges Run secrets', () async {
+    final harness = buildHarness(schemaJson: schemaJson);
+    addTearDown(harness.close);
+    await harness.controller.initialize();
+    await harness.controller.startRun(setupRequest());
+    await pumpEventQueue();
+
+    harness.runner.canRemoveFabric = true;
+    harness.runner.emit(terminalSnapshot());
+    await pumpEventQueue();
+
+    expect(harness.controller.state.canRemoveFabric, isTrue);
+    expect(harness.controller.state.fabricRemoved, isFalse);
+
+    await harness.controller.removeDeviceFabric();
+    await pumpEventQueue();
+
+    expect(harness.runner.removeFabricCount, 1);
+    expect(harness.controller.state.canRemoveFabric, isFalse);
+    expect(harness.controller.state.fabricRemoved, isTrue);
+    expect(harness.controller.state.hasStoredSecrets, isFalse);
+    expect(harness.secrets.log, contains('secret.purge:$testRunId'));
+  });
+
+  test('keeps fabric removal retryable after a timeout', () async {
+    final harness = buildHarness(schemaJson: schemaJson);
+    addTearDown(harness.close);
+    await harness.controller.initialize();
+    await harness.controller.startRun(setupRequest());
+    await pumpEventQueue();
+
+    harness.runner.canRemoveFabric = true;
+    harness.runner.removeFabricError = FabricException(
+      FabricFailureCode.timeout,
+    );
+    harness.runner.emit(terminalSnapshot());
+    await pumpEventQueue();
+
+    await harness.controller.removeDeviceFabric();
+
+    expect(harness.controller.state.canRemoveFabric, isTrue);
+    expect(harness.controller.state.fabricRemoved, isFalse);
+    expect(harness.controller.state.errorMessage, contains('timeout'));
   });
 }

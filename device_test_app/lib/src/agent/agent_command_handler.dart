@@ -23,6 +23,9 @@ abstract final class AgentCommandNames {
   /// Purges stored provisioning secrets: `{}`.
   static const String purgeSecrets = 'purge_secrets';
 
+  /// Removes this controller's fabric from the commissioned device: `{}`.
+  static const String removeFabric = 'remove_fabric';
+
   /// Confirms the current prompt: `{"prompt_id": "..."}`.
   static const String confirmPrompt = 'confirm_prompt';
 
@@ -43,6 +46,7 @@ abstract final class AgentCommandNames {
     startRun,
     stopRun,
     purgeSecrets,
+    removeFabric,
     confirmPrompt,
     skipPrompt,
     failPrompt,
@@ -101,6 +105,9 @@ abstract interface class DeviceTestAgentHost {
   /// Purges stored setup and network secrets.
   Future<void> purgeSecrets();
 
+  /// Removes this controller's fabric from the commissioned device.
+  Future<void> removeFabric();
+
   /// Confirms the prompt identified by [promptId].
   Future<void> confirmPrompt(String promptId);
 
@@ -149,6 +156,8 @@ class DeviceTestAgentCommandHandler {
           return await _stopRun(command);
         case AgentCommandNames.purgeSecrets:
           return await _purgeSecrets(command);
+        case AgentCommandNames.removeFabric:
+          return await _removeFabric(command);
         case AgentCommandNames.confirmPrompt:
           return await _confirmPrompt(command);
         case AgentCommandNames.skipPrompt:
@@ -213,6 +222,12 @@ class DeviceTestAgentCommandHandler {
   Future<AgentCommandOutcome> _purgeSecrets(AgentCommand command) async {
     _validatedArguments(command, const <String>{});
     await host.purgeSecrets();
+    return const AgentCommandOutcome.completed();
+  }
+
+  Future<AgentCommandOutcome> _removeFabric(AgentCommand command) async {
+    _validatedArguments(command, const <String>{});
+    await host.removeFabric();
     return const AgentCommandOutcome.completed();
   }
 
