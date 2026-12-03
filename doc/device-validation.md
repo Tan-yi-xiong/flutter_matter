@@ -73,14 +73,14 @@ iOS signing and provisioning are local maintainer configuration. Never commit cr
 For each affected controller platform:
 
 1. Factory-reset the commissionee and open its commissioning window.
-2. Provide the target Wi-Fi SSID and password. An empty password is valid only for an open network.
-3. Start the app. It purges stale Run state, old provisioning secrets, orphaned keys, and controller identities before persisting new secrets.
-4. Run the `full` profile. The Matter SDK performs discovery and commissioning from the raw onboarding payload.
+2. Open the app. It starts directly on **Setup**; enter the Matter setup code, target Wi-Fi SSID, and Wi-Fi password. All fields are plaintext. An empty password is valid only for an open network.
+3. Press **Start**. Before persisting new secrets, the app purges stale Run state, old provisioning secrets, orphaned keys, and controller identities.
+4. The UI always runs the `full` profile. The Matter SDK performs discovery and commissioning from the raw onboarding payload.
 5. Preserve every result. Do not retry a failed commission or P0 case inside the same Run.
-6. Save the generated JSON and Markdown reports and verify the plugin commit.
-7. Factory-reset the commissionee or remove the test fabric before the next clean cycle.
+6. The app lands directly on the compact result summary. Save the generated JSON and Markdown reports and verify the plugin commit.
+7. On the result screen, use **Remove fabric** when available. Otherwise, factory-reset the commissionee before the next clean cycle.
 
-A failed or interrupted Run can leave a fabric behind. The post-Run **Commissionee cleanup** card only purges Run secrets and records operator confirmation; it does not reset the commissionee or remove the fabric.
+A failed or interrupted Run can leave a fabric behind. **Remove fabric** has no confirmation dialog and invokes Matter `OperationalCredentials.RemoveFabric` for this controller. It purges the Run's stored provisioning secrets after success, but it does not factory-reset the commissionee or erase all device-side Wi-Fi configuration. If the controller identity or commissioned node ID is unavailable, the action is not offered.
 
 ## Test matrix
 
@@ -96,7 +96,7 @@ A failed or interrupted Run can leave a fabric behind. The post-Run **Commission
 
 The report contract defines exact timeouts, result rules, and required fields. See [Device Test Report Contract](device-test-report.md).
 
-The `quick` profile contains `build_install`, `commissioning`, `operational_connect`, and `onoff_invoke`. It is iteration feedback only.
+The Agent bridge can request the `quick` profile, which contains `build_install`, `commissioning`, `operational_connect`, and `onoff_invoke`. It is iteration feedback only and is not exposed in the on-device UI.
 
 ## Evidence and gates
 
@@ -106,6 +106,7 @@ For a device-behavior pull request:
 - Ensure the report `plugin_commit` equals the pull-request head.
 - Cover Android and physical iOS when behavior is shared, or explain the platform-specific exception.
 - Keep screenshots and any other evidence bounded and sanitized.
+- Setup screenshots are blocked because the credentials are displayed in plaintext; capture evidence only from the runner or result screens.
 
 For a stable release, provide separate Android and physical-iOS clean P0 cycles for the release-candidate commit. Do not tag when any required P0 result is missing, failed, not run, stale, or from another commit.
 

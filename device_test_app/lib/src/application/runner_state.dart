@@ -36,7 +36,7 @@ enum RunnerEventType {
   screenshotCaptured,
   runCompleted,
   runStopped,
-  commissioneeResetConfirmed,
+  fabricRemoved,
   persistenceFailed,
 }
 

@@ -114,6 +114,8 @@ class AgentBridgeProjection {
     return <String, Object?>{
       'screen': state.screen.name,
       'busy': state.busy,
+      'can_remove_fabric': state.canRemoveFabric,
+      'fabric_removed': state.fabricRemoved,
       if (run != null) 'phase': run.phase.wireName,
       if (state.results != null)
         'report_validation': state.results!.validation.status.name,
@@ -156,7 +158,7 @@ class AgentBridgeProjection {
       RunnerEventType.testPassed ||
       RunnerEventType.promptRequested ||
       RunnerEventType.runCompleted ||
-      RunnerEventType.commissioneeResetConfirmed => AgentEventSeverity.info,
+      RunnerEventType.fabricRemoved => AgentEventSeverity.info,
     };
   }
 

@@ -80,6 +80,7 @@ Sequence rules:
 - `current_test_id`;
 - monotonic `completed_tests` / `total_tests`;
 - short reviewer-safe `message`;
+- `can_remove_fabric` and `fabric_removed` booleans for the completed Run;
 - optional `prompt` and sanitized `details`.
 
 Typical status values are `idle`, `running`, `waiting_for_agent_android`, `waiting_for_human`, `passed`, `failed`, `not_run`, and `stopped`.
@@ -174,10 +175,11 @@ Screenshots and reports arrive as separate artifact messages before the terminal
 | `start_run` | Setup object above | Validate, clean, and start a Run |
 | `stop_run` | `{}` | Stop without manufacturing a passing report |
 | `purge_secrets` | `{}` | Purge stored Run secrets after the Run is inactive |
+| `remove_fabric` | `{}` | Send `OperationalCredentials.RemoveFabric` to the commissioned device, then purge Run secrets after success |
 | `confirm_prompt` | `{"prompt_id":"<id>"}` | Confirm a verified active prompt |
 | `skip_prompt` | `{"prompt_id":"<id>","reason":"..."}` | Skip when allowed |
 | `fail_prompt` | `{"prompt_id":"<id>","reason":"..."}` | Fail the active test with a reason |
-| `screenshot` | Optional `label` | Return a screenshot artifact |
+| `screenshot` | Optional `label` | Return a screenshot artifact from the runner or result screen; setup screenshots are blocked because credentials are plaintext |
 | `report` | Optional `run_id` | Return the validated report when ready |
 
 Prompt commands require the current `prompt_id`; a stale decision cannot resolve a later prompt. Keep one command outstanding and reuse the same command ID only when retrying the same unexecuted command.

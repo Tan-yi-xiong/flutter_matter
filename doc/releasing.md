@@ -33,7 +33,7 @@ Each report must:
 - include P1 results and reasons for any `not_run` entry;
 - contain no device identifiers, provisioning secrets, certificates, private keys, or raw logs.
 
-Factory-reset the commissionee before each clean cycle. A completed Run leaves a test fabric behind; the app's post-Run cleanup card only purges Run secrets and records operator confirmation, so it is not a substitute for resetting the commissionee.
+Factory-reset the commissionee before each clean cycle. A completed Run leaves a test fabric behind. When available, the result screen's **Remove fabric** action removes only this controller's fabric and purges Run secrets; it is not a factory reset. If the action is unavailable or fails, factory-reset the commissionee before the next cycle.
 
 Do not tag a stable release when a report is missing, stale, failed, not run, or produced from the wrong commit. Device validation is not run in hosted CI.
 

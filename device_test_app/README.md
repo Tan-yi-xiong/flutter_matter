@@ -6,12 +6,12 @@ Every Run uses a Matter commissionee. The app passes the raw onboarding payload 
 
 ## Profiles and execution
 
-| Profile | Contents | Role |
+| Agent profile | Contents | Role |
 | --- | --- | --- |
 | `quick` | Build/install, commissioning, operational connection, OnOff invoke | Developer iteration |
 | `full` | All 7 fixed tests | Formal PR and release evidence |
 
-Only a completed `full` Run produces formal evidence. See [Device Test Report Contract](../doc/device-test-report.md) for the fixed IDs, timeouts, schema v5 fields, and result rules.
+The on-device UI always starts `full`; it has no profile selector. `quick` remains available through the Agent bridge for iteration only. Only a completed `full` Run produces formal evidence. See [Device Test Report Contract](../doc/device-test-report.md) for the fixed IDs, timeouts, schema v5 fields, and result rules.
 
 A P0 failure or P0 `not_run` blocks later P0 work and ends the Run. Dependent cases are recorded as `not_run` with a reason. P1 failures are recorded without blocking the remaining sequence. No P0 failure is retried in the same Run.
 
@@ -19,23 +19,22 @@ A P0 failure or P0 `not_run` blocks later P0 work and ends the Run. Dependent ca
 
 ## Setup and lifecycle
 
-Provide only:
+The app opens directly on **Setup**. Provide only:
 
-- Run mode: `quick` or `full`.
-- QR setup payload or manual setup code.
+- Matter setup code (QR setup payload or manual pairing code).
 - Target Wi-Fi SSID.
 - Wi-Fi password, or an empty value for an open network.
 
-The app parses vendor and product identity from the payload. Before persisting new secrets, it removes stale Run state, purges old provisioning secrets and orphaned keys, and resets controller identities for the current platform. Cleanup failure blocks the Run.
+All three fields display their values in plaintext. The app prefills the current SSID and the last securely cached password when available. `Start` submits the fixed `full` profile immediately; there is no home, profile, controller, preflight, or cleanup step to navigate.
 
-The app then supplies the raw onboarding payload to the Matter SDK, executes the selected profile, and records terminal results. Runs are one-shot: interrupted Runs are discarded and never resumed. A completed `full` Run writes JSON and Markdown from the same result object.
+The app parses vendor and product identity from the payload. Before persisting new secrets, it removes stale Run state, purges old provisioning secrets and orphaned keys, and resets controller identities for the current platform. Cleanup failure blocks the Run. The app then supplies the raw onboarding payload to the Matter SDK and records terminal results. Runs are one-shot: interrupted Runs are discarded and never resumed. A completed Run lands directly on a compact result summary and writes JSON and Markdown from the same result object.
 
 ## Application structure
 
 - **Domain:** fixed test catalog, priorities, outcomes, and report model.
 - **Application:** `RunCoordinator`, profiles, cases, prompts, failure policy, and one-shot lifecycle.
 - **Infrastructure:** Matter controller and certificate services, SDK-managed commissioning, secure storage, platform information, report files, and sharing.
-- **Presentation:** setup, runner, prompt, result, and cleanup screens.
+- **Presentation:** setup, runner, result, and prompt surfaces.
 
 The UI and Agent bridge observe the same coordinator state and event streams. Widgets do not call native APIs directly.
 
@@ -88,11 +87,11 @@ When no physical commissionee is available, use the bundled Android virtual devi
 
 ## Cleanup and secrets
 
-Every commissioned Run adds one fabric to the commissionee. The post-Run **Commissionee cleanup** card purges the Run's stored secrets and records operator confirmation; it does not reset or modify the commissionee.
+Every commissioned Run adds one fabric to the commissionee. When the completed Run has a known controller identity and commissioned node ID, the result screen offers **Remove fabric**. The action has no confirmation dialog and directly invokes Matter `OperationalCredentials.RemoveFabric` for this controller. The Agent bridge exposes the same path as the `remove_fabric` command. On success it purges that Run's stored provisioning secrets and reports `fabricRemoved` to the bridge.
 
-Factory-reset the commissionee or remove the test fabric before the next clean cycle. A failed or interrupted Run can also leave a fabric behind.
+Remove fabric does not factory-reset the commissionee or erase all device-side Wi-Fi configuration. If the action is unavailable or fails, factory-reset the commissionee before the next clean cycle. A failed or interrupted Run can also leave a fabric behind.
 
-Setup codes, onboarding payloads, Wi-Fi credentials, controller private keys, and certificates stay in platform secure storage. They are excluded from reports, logs, screenshots, Agent state, and event transcripts. The separate Wi-Fi credential cache is removed only by its explicit clear action. On iOS, uninstalling the app is not a purge because Keychain items can survive.
+Setup codes, onboarding payloads, Wi-Fi credentials, controller private keys, and certificates stay in platform secure storage. They are excluded from reports, logs, screenshots, Agent state, and event transcripts. Screenshot requests while the setup screen is visible fail with `screenshot_unavailable` so plaintext inputs cannot enter Agent evidence. The separate Wi-Fi credential cache remains available for prefill until app data is cleared; on iOS, uninstalling the app is not a guaranteed purge because Keychain items can survive.
 
 ## Troubleshooting
 

@@ -61,6 +61,12 @@ The active device-validation contract moved from schema version `4` to version `
 
 The v5 report schema requires exactly the 7 current test IDs, caps summary counts at 7, and rejects v4 evidence so stale eight-test reports cannot satisfy the release gate. The earlier amendments remain historical decisions.
 
+## Amendment (2026-11-22): Simplified UI and direct fabric removal
+
+The on-device UI now opens directly on Setup, displays the setup code, Wi-Fi SSID, and Wi-Fi password in plaintext, and always starts the `full` profile. Profile selection remains available only through the Agent bridge, where `quick` is still iteration-only.
+
+The post-Run cleanup card described in the 2026-11-18 amendment is superseded. When the Run has a known controller identity and commissioned node ID, the result screen exposes **Remove fabric** without a confirmation dialog. The app and the `remove_fabric` Agent command send Matter `OperationalCredentials.RemoveFabric` to the device and purge Run secrets only after the device command succeeds. This does not factory-reset the commissionee or erase all device-side Wi-Fi configuration. Setup screenshots are blocked because the plaintext credentials must not enter Agent evidence.
+
 ## Related Documents
 
 - [Device Validation](../device-validation.md)

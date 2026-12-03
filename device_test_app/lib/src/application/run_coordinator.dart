@@ -82,10 +82,19 @@ class RunCoordinator {
   RunnerStateSnapshot _snapshot;
   bool _runLoopActive = false;
   bool _stopRequested = false;
+  bool _fabricRemoved = false;
   int _eventSequence = 0;
   String? _message;
 
   RunnerStateSnapshot get snapshot => _snapshot;
+
+  bool get canRemoveFabric =>
+      _session?.phase.isTerminal == true &&
+      !_fabricRemoved &&
+      _execution.identity != null &&
+      _execution.nodeId != null;
+
+  bool get fabricRemoved => _fabricRemoved;
 
   Stream<RunnerStateSnapshot> get stateStream => _stateController.stream;
 
@@ -119,6 +128,7 @@ class RunCoordinator {
     _execution = RunExecutionContext();
     _activePrompt = null;
     _stopRequested = false;
+    _fabricRemoved = false;
     _secrets = await _loadSecrets(request.runId);
     _targetNodeId = request.targetNodeId;
     _message = 'Preparing the device test run.';
@@ -157,6 +167,66 @@ class RunCoordinator {
       reason,
       data: <String, Object?>{'requested': true},
     );
+  }
+
+  /// Removes this controller's fabric from the device commissioned by the
+  /// completed Run.
+  ///
+  /// This is a controller-side association cleanup, not a factory reset. If
+  /// the prior operational lease is gone, reconnect once before invoking
+  /// OperationalCredentials.RemoveFabric.
+  Future<void> removeCurrentFabric() async {
+    final session = _session;
+    if (session == null || !session.phase.isTerminal) {
+      throw RunCoordinatorException(
+        'Fabric removal is only available after a finished Run.',
+      );
+    }
+    if (_fabricRemoved) {
+      return;
+    }
+
+    final identity = _execution.identity;
+    final nodeId = _execution.nodeId;
+    if (identity == null || nodeId == null) {
+      throw FabricException(FabricFailureCode.notConnected);
+    }
+
+    var connection = _execution.connection;
+    if (connection == null || !connection.isValid) {
+      try {
+        connection = await ports.testPorts.operationalConnection.reconnect(
+          identity: identity,
+          nodeId: nodeId,
+          timeout: timeouts.operationalConnect,
+        );
+      } on Object {
+        throw FabricException(FabricFailureCode.notConnected);
+      }
+      if (!connection.isValid) {
+        throw FabricException(FabricFailureCode.notConnected);
+      }
+      _execution.connection = connection;
+    }
+
+    await ports.testPorts.fabric.remove(
+      identity: identity,
+      nodeId: nodeId,
+      connection: connection,
+      timeout: timeouts.operationalConnect,
+    );
+
+    _fabricRemoved = true;
+    try {
+      await ports.testPorts.operationalConnection.disconnect(connection);
+    } on Object {
+      // The fabric is already removed; best-effort lease cleanup must not turn
+      // a successful association reset into a failure.
+    }
+    _execution.connection = null;
+    _message = 'Removed this controller fabric from the commissionee.';
+    _publishSnapshot();
+    await _emitEvent(RunnerEventType.fabricRemoved, _message!);
   }
 
   /// Builds formal evidence only for a completed full-profile run.

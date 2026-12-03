@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 
-import 'screens/home_screen.dart';
 import 'screens/results_screen.dart';
 import 'screens/runner_screen.dart';
 import 'screens/setup_screen.dart';
@@ -15,7 +14,7 @@ class DeviceTestAppShell extends StatefulWidget {
   const DeviceTestAppShell({
     super.key,
     required this.controller,
-    this.initialScreen = DeviceTestScreen.home,
+    this.initialScreen = DeviceTestScreen.setup,
   });
 
   final DeviceTestUiController controller;
@@ -27,6 +26,7 @@ class DeviceTestAppShell extends StatefulWidget {
 
 class _DeviceTestAppShellState extends State<DeviceTestAppShell> {
   late DeviceTestScreen _screen;
+  int _setupResetGeneration = 0;
 
   @override
   void initState() {
@@ -54,8 +54,13 @@ class _DeviceTestAppShellState extends State<DeviceTestAppShell> {
     if (!mounted) {
       return;
     }
+    final nextScreen = widget.controller.state.screen;
     setState(() {
-      _screen = widget.controller.state.screen;
+      if (nextScreen == DeviceTestScreen.setup &&
+          _screen == DeviceTestScreen.results) {
+        _setupResetGeneration++;
+      }
+      _screen = nextScreen;
     });
   }
 
@@ -68,24 +73,18 @@ class _DeviceTestAppShellState extends State<DeviceTestAppShell> {
       theme: _theme(Brightness.light),
       darkTheme: _theme(Brightness.dark),
       themeMode: ThemeMode.system,
-      home: switch (_screen) {
-        DeviceTestScreen.home => HomeScreen(
-          controller: widget.controller,
-          state: state,
-        ),
-        DeviceTestScreen.setup => SetupScreen(
-          controller: widget.controller,
-          state: state,
-        ),
-        DeviceTestScreen.runner => RunnerScreen(
-          controller: widget.controller,
-          state: state,
-        ),
-        DeviceTestScreen.results => ResultsScreen(
-          controller: widget.controller,
-          state: state,
-        ),
-      },
+      home: IndexedStack(
+        index: _screen.index,
+        children: <Widget>[
+          SetupScreen(
+            controller: widget.controller,
+            state: state,
+            resetGeneration: _setupResetGeneration,
+          ),
+          RunnerScreen(controller: widget.controller, state: state),
+          ResultsScreen(controller: widget.controller, state: state),
+        ],
+      ),
     );
   }
 

@@ -31,6 +31,22 @@ void main() {
       expect(payload.currentTestId, DeviceTestId.commissioning.wireName);
       expect(payload.details['phase'], RunPhase.testing.wireName);
       expect(payload.details['screen'], DeviceTestScreen.runner.name);
+      expect(payload.details['can_remove_fabric'], isFalse);
+      expect(payload.details['fabric_removed'], isFalse);
+    });
+
+    test('projects fabric removal availability and completion', () {
+      final payload = projection.projectState(
+        const DeviceTestUiState(
+          screen: DeviceTestScreen.results,
+          canRemoveFabric: true,
+          fabricRemoved: true,
+        ),
+      );
+
+      expect(payload.details['can_remove_fabric'], isTrue);
+      expect(payload.details['fabric_removed'], isTrue);
+      expect(payload.details['screen'], DeviceTestScreen.results.name);
     });
 
     test('projects prompt actor and sanitized message', () {
@@ -131,6 +147,20 @@ void main() {
       final payload = projection.projectEvent(event);
 
       expect(payload.message, 'Device test event.');
+    });
+
+    test('projects fabric removal as informational', () {
+      final payload = projection.projectEvent(
+        RunnerEvent(
+          sequence: 4,
+          type: RunnerEventType.fabricRemoved,
+          timestamp: DateTime.utc(2026, 11, 12),
+          message: 'Removed this controller fabric from the commissionee.',
+        ),
+      );
+
+      expect(payload.severity, AgentEventSeverity.info);
+      expect(payload.kind, 'fabricRemoved');
     });
   });
 }

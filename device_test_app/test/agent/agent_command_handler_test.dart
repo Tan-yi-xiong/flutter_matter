@@ -128,6 +128,33 @@ void main() {
       });
     });
 
+    group('remove_fabric', () {
+      test('routes the device fabric removal command', () async {
+        final removed = await handler.handle(
+          _command(AgentCommandNames.removeFabric, const <String, Object?>{}),
+        );
+
+        expect(removed.status, AgentCommandStatus.completed);
+        expect(host.calls, <Object>[(method: 'removeFabric', detail: null)]);
+      });
+
+      test('rejects any argument', () async {
+        final outcome = await handler.handle(
+          _command(AgentCommandNames.removeFabric, <String, Object?>{
+            'force': true,
+          }),
+        );
+
+        expect(outcome.status, AgentCommandStatus.failed);
+        expect(outcome.errorCode, AgentCommandErrorCodes.invalidArguments);
+        expect(host.calls, isEmpty);
+      });
+
+      test('advertises the device fabric removal command', () {
+        expect(AgentCommandNames.all, contains(AgentCommandNames.removeFabric));
+      });
+    });
+
     group('stop_run', () {
       test('stops the active run', () async {
         final outcome = await handler.handle(
@@ -523,6 +550,11 @@ class _RecordingHost implements DeviceTestAgentHost {
   @override
   Future<void> purgeSecrets() async {
     await _record('purgeSecrets', null);
+  }
+
+  @override
+  Future<void> removeFabric() async {
+    await _record('removeFabric', null);
   }
 
   @override

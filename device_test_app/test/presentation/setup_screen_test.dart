@@ -7,19 +7,56 @@ import 'support/fake_device_test_ui_controller.dart';
 import 'support/presentation_fixtures.dart';
 
 void main() {
-  testWidgets('setup validation only reports remaining required fields', (
+  testWidgets('opens directly on a minimal plaintext setup form', (
     tester,
   ) async {
     final controller = FakeDeviceTestUiController(setupState());
-    await tester.pumpWidget(
-      DeviceTestAppShell(
-        controller: controller,
-        initialScreen: DeviceTestScreen.setup,
-      ),
-    );
+    await tester.pumpWidget(DeviceTestAppShell(controller: controller));
     await tester.pumpAndSettle();
 
-    await _center(tester, find.byKey(DeviceTestUiKeys.startRun));
+    final setupCode = tester.widget<TextField>(
+      find.byKey(DeviceTestUiKeys.setupCode),
+    );
+    final wifiSsid = tester.widget<TextField>(
+      find.byKey(DeviceTestUiKeys.wifiSsid),
+    );
+    final wifiPassword = tester.widget<TextField>(
+      find.byKey(DeviceTestUiKeys.wifiPassword),
+    );
+
+    expect(setupCode.obscureText, isFalse);
+    expect(wifiSsid.obscureText, isFalse);
+    expect(wifiPassword.obscureText, isFalse);
+    expect(find.byIcon(Icons.visibility_outlined), findsNothing);
+    expect(find.byIcon(Icons.visibility_off_outlined), findsNothing);
+    expect(find.text('Quick'), findsNothing);
+    expect(find.text('Full profile'), findsOneWidget);
+    expect(find.text('Secure Storage'), findsNothing);
+    expect(find.text('Cleanup'), findsNothing);
+  });
+
+  testWidgets('cached Wi-Fi values prefill editable fields', (tester) async {
+    final controller = FakeDeviceTestUiController(setupState());
+    await tester.pumpWidget(DeviceTestAppShell(controller: controller));
+    await tester.pumpAndSettle();
+
+    final ssid = tester.widget<TextField>(
+      find.byKey(DeviceTestUiKeys.wifiSsid),
+    );
+    final password = tester.widget<TextField>(
+      find.byKey(DeviceTestUiKeys.wifiPassword),
+    );
+    expect(ssid.controller!.text, 'matter-test-network');
+    expect(password.controller!.text, 'cached-password');
+    expect(ssid.enabled, isTrue);
+    expect(password.enabled, isTrue);
+  });
+
+  testWidgets('validation only blocks an incomplete setup', (tester) async {
+    final controller = FakeDeviceTestUiController(setupState());
+    await tester.pumpWidget(DeviceTestAppShell(controller: controller));
+    await tester.pumpAndSettle();
+
     await tester.tap(find.byKey(DeviceTestUiKeys.startRun));
     await tester.pumpAndSettle();
 
@@ -28,84 +65,13 @@ void main() {
       find.text('Matter setup code or QR payload is required.'),
       findsOneWidget,
     );
-    expect(find.text('Commissionee model is required.'), findsNothing);
-    expect(find.text('Firmware version is required.'), findsNothing);
-    expect(find.byKey(DeviceTestUiKeys.setupValidationSummary), findsOneWidget);
   });
 
-  testWidgets(
-    'removed setup fields are absent and passed preflight is hidden',
-    (tester) async {
-      final controller = FakeDeviceTestUiController(setupState());
-      await tester.pumpWidget(
-        DeviceTestAppShell(
-          controller: controller,
-          initialScreen: DeviceTestScreen.setup,
-        ),
-      );
-      await tester.pumpAndSettle();
-
-      expect(find.byKey(DeviceTestUiKeys.wifiSsidDisplay), findsOneWidget);
-      expect(find.byKey(DeviceTestUiKeys.wifiSsidManual), findsNothing);
-      expect(find.byKey(DeviceTestUiKeys.preflightList), findsNothing);
-      expect(find.text('Thread operational dataset'), findsNothing);
-      expect(find.text('Controller model'), findsNothing);
-      expect(find.text('Manufacturer model'), findsNothing);
-      expect(find.text('Firmware version'), findsNothing);
-      expect(find.text('State change notes'), findsNothing);
-      expect(find.text('Purge Secrets Now'), findsNothing);
-      expect(
-        find.textContaining('Matter SDK discovery uses BLE and Wi-Fi/IP'),
-        findsOneWidget,
-      );
-    },
-  );
-
-  testWidgets('cached matching Wi-Fi values prefill the form', (tester) async {
-    final controller = FakeDeviceTestUiController(setupState());
-    await tester.pumpWidget(
-      DeviceTestAppShell(
-        controller: controller,
-        initialScreen: DeviceTestScreen.setup,
-      ),
-    );
-    await tester.pumpAndSettle();
-
-    expect(find.text('matter-test-network'), findsOneWidget);
-    final password = tester.widget<TextField>(
-      find.byKey(DeviceTestUiKeys.wifiPassword),
-    );
-    expect(password.controller!.text, 'cached-password');
-  });
-
-  testWidgets('manual SSID fallback and cache clear are available', (
+  testWidgets('valid setup submits full profile and retains inputs', (
     tester,
   ) async {
-    final controller = FakeDeviceTestUiController(setupState())
-      ..wifiPrefill = const WifiSetupPrefill(manualSsidRequired: true);
-    await tester.pumpWidget(
-      DeviceTestAppShell(
-        controller: controller,
-        initialScreen: DeviceTestScreen.setup,
-      ),
-    );
-    await tester.pumpAndSettle();
-
-    expect(find.byKey(DeviceTestUiKeys.wifiSsidManual), findsOneWidget);
-    await _center(tester, find.byKey(DeviceTestUiKeys.wifiClearCredentials));
-    await tester.tap(find.byKey(DeviceTestUiKeys.wifiClearCredentials));
-    await tester.pumpAndSettle();
-    expect(controller.clearWifiCalls, 1);
-  });
-
-  testWidgets('valid setup submits only the minimal request', (tester) async {
     final controller = FakeDeviceTestUiController(setupState());
-    await tester.pumpWidget(
-      DeviceTestAppShell(
-        controller: controller,
-        initialScreen: DeviceTestScreen.setup,
-      ),
-    );
+    await tester.pumpWidget(DeviceTestAppShell(controller: controller));
     await tester.pumpAndSettle();
 
     await tester.enterText(
@@ -114,7 +80,6 @@ void main() {
     );
     tester.testTextInput.hide();
     await tester.pumpAndSettle();
-    await _center(tester, find.byKey(DeviceTestUiKeys.startRun));
     await tester.tap(find.byKey(DeviceTestUiKeys.startRun));
     await tester.pumpAndSettle();
 
@@ -125,14 +90,22 @@ void main() {
     expect(request.wifiPassword, 'cached-password');
     expect(request.profile, TestProfile.full);
     expect(controller.state.screen, DeviceTestScreen.runner);
-  });
-}
 
-Future<void> _center(WidgetTester tester, Finder finder) async {
-  await Scrollable.ensureVisible(
-    tester.element(finder),
-    alignment: 0.5,
-    duration: Duration.zero,
-  );
-  await tester.pump();
+    controller.navigate(DeviceTestScreen.setup);
+    await tester.pumpAndSettle();
+    expect(
+      tester
+          .widget<TextField>(find.byKey(DeviceTestUiKeys.setupCode))
+          .controller!
+          .text,
+      'MT:TEST-SETUP-CODE',
+    );
+    expect(
+      tester
+          .widget<TextField>(find.byKey(DeviceTestUiKeys.wifiPassword))
+          .controller!
+          .text,
+      'cached-password',
+    );
+  });
 }

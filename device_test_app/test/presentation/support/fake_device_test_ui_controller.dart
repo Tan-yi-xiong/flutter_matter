@@ -6,15 +6,12 @@ class FakeDeviceTestUiController extends DeviceTestUiController {
   DeviceTestUiState _state;
 
   int confirmCalls = 0;
-  int commissioneeResetCalls = 0;
-  int purgeCalls = 0;
+  int removeFabricCalls = 0;
   int shareJsonCalls = 0;
   int shareMarkdownCalls = 0;
-  int clearWifiCalls = 0;
   WifiSetupPrefill wifiPrefill = const WifiSetupPrefill(
     currentSsid: 'matter-test-network',
     password: 'cached-password',
-    manualSsidRequired: false,
   );
   String? lastSkipReason;
   String? lastFailReason;
@@ -37,8 +34,10 @@ class FakeDeviceTestUiController extends DeviceTestUiController {
   }
 
   @override
-  Future<void> confirmCommissioneeReset() async {
-    commissioneeResetCalls++;
+  Future<void> removeDeviceFabric() async {
+    removeFabricCalls++;
+    _state = _copy(canRemoveFabric: false, fabricRemoved: true);
+    notifyListeners();
   }
 
   @override
@@ -50,15 +49,6 @@ class FakeDeviceTestUiController extends DeviceTestUiController {
 
   @override
   Future<WifiSetupPrefill> loadWifiSetupPrefill() async => wifiPrefill;
-
-  @override
-  Future<void> clearWifiCredentials() async {
-    clearWifiCalls++;
-    wifiPrefill = WifiSetupPrefill(
-      currentSsid: wifiPrefill.currentSsid,
-      manualSsidRequired: wifiPrefill.manualSsidRequired,
-    );
-  }
 
   @override
   Future<void> confirmPrompt() async {
@@ -76,13 +66,6 @@ class FakeDeviceTestUiController extends DeviceTestUiController {
   }
 
   @override
-  Future<void> purgeSecrets() async {
-    purgeCalls++;
-    _state = _copy(hasStoredSecrets: false);
-    notifyListeners();
-  }
-
-  @override
   Future<void> shareJsonReport() async {
     shareJsonCalls++;
   }
@@ -92,7 +75,12 @@ class FakeDeviceTestUiController extends DeviceTestUiController {
     shareMarkdownCalls++;
   }
 
-  DeviceTestUiState _copy({DeviceTestScreen? screen, bool? hasStoredSecrets}) {
+  DeviceTestUiState _copy({
+    DeviceTestScreen? screen,
+    bool? hasStoredSecrets,
+    bool? canRemoveFabric,
+    bool? fabricRemoved,
+  }) {
     return DeviceTestUiState(
       screen: screen ?? _state.screen,
       busy: _state.busy,
@@ -101,9 +89,10 @@ class FakeDeviceTestUiController extends DeviceTestUiController {
       preflightChecks: _state.preflightChecks,
       activeRun: _state.activeRun,
       prompt: _state.prompt,
-      recentRun: _state.recentRun,
       results: _state.results,
       hasStoredSecrets: hasStoredSecrets ?? _state.hasStoredSecrets,
+      canRemoveFabric: canRemoveFabric ?? _state.canRemoveFabric,
+      fabricRemoved: fabricRemoved ?? _state.fabricRemoved,
     );
   }
 }
