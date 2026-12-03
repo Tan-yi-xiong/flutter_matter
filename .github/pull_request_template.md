@@ -46,7 +46,7 @@ Use `Passed`, `Failed`, or `Not run`. For `Not run`, include the reason and rema
 
 - [ ] Not applicable; explain why below
 - [ ] `full` profile used with a Matter commissionee
-- [ ] Schema v4 report matches the current PR head
+- [ ] Schema v5 report matches the current PR head
 - [ ] Android report attached/linked
 - [ ] iOS report attached/linked
 - [ ] Shared behavior covered on both platforms, or the exception is explained

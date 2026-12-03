@@ -1,3 +1,17 @@
+## 0.0.13
+
+### Android
+- Reworked invoke, read, write, and subscribe interaction callbacks to use lease-managed JNI callback handles. Synchronous pre-dispatch failures clean up exactly once, asynchronous callbacks avoid premature deletion, and unprovable cleanup quarantines the wrapper to prevent finalizer-driven double deletion.
+- Added regression coverage for callback lease lifecycle, reflection caching and fallback, and pre-dispatch cleanup. The managed callback path remains compatible with Android release/R8 builds while falling back to the original SDK methods when the private SDK surface cannot be resolved.
+
+### Device Test App and Agent Automation
+- Simplified the on-device flow to Setup -> full Run -> compact result summary; `quick` remains available only through the Agent bridge for iteration.
+- Added the result-screen **Remove fabric** action and Agent `remove_fabric` command. The command invokes Matter `OperationalCredentials.RemoveFabric` and purges that Run's secrets only after the device command succeeds.
+- Blocked screenshots while setup values are visible and aligned device-validation, release, and Agent documentation with schema v5 evidence and fabric-removal cleanup.
+
+### Compatibility
+- No public Dart API, MethodChannel, JSON envelope, or callback contract changes.
+
 ## 0.0.12
 
 ### Packaging and Licensing

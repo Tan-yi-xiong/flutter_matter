@@ -2,7 +2,7 @@
 
 Guidelines for coding agents working in **this repository only**.
 
-This is a Flutter plugin (`flutter_matter` 0.0.12) that exposes a low-level [Matter](https://csa-iot.org/) API on **Android and iOS**. Do not apply the parent workspace Python/Django `AGENTS.md` here.
+This is a Flutter plugin (`flutter_matter` 0.0.13) that exposes a low-level [Matter](https://csa-iot.org/) API on **Android and iOS**. Do not apply the parent workspace Python/Django `AGENTS.md` here.
 
 ## Overview
 
