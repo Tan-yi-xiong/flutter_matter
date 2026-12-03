@@ -8,7 +8,7 @@ import 'package:flutter_matter/flutter_matter.dart';
 
 Everything exported from that library is public API. Files under `package:flutter_matter/src/` are internal; tests may import them, applications should not.
 
-The current package version is `0.0.12`.
+The current package version is `0.0.13`.
 
 Use the generated [pub.dev API reference](https://pub.dev/documentation/flutter_matter/latest/) for signatures, parameters, return values, and member-level documentation. This page records the supported import boundary, exported surface, and compatibility rules.
 
