@@ -1256,7 +1256,7 @@ fun invoke(params: String): String {
             }
 
             override fun onDeviceConnected(devicePointer: Long) {
-                control.invoke(
+                control.invokeWithManagedCallback(
                     cb,
                     devicePointer,
                     invokeElement,
@@ -1369,7 +1369,7 @@ fun subscribe(params: String): String {
     if (connectDevicePointer == JSONObject.NULL || connectDevicePointer == null) {
         control.getConnectedDevicePointer(nodeId, object : GetConnectedDeviceCallbackJni.GetConnectedDeviceCallback {
             override fun onDeviceConnected(devicePointer: Long) {
-                control.subscribeToPath(
+                control.subscribeToPathWithManagedCallback(
                     { subscriptionId ->
                         val p = createFlutterCallPath(deviceControllerHost, "SubscriptionCallback/onSubscriptionEstablished")
                         try {
@@ -1400,7 +1400,7 @@ fun subscribe(params: String): String {
             }
         })
     } else {
-        control.subscribeToPath(
+        control.subscribeToPathWithManagedCallback(
             { subscriptionId ->
                 val p = createFlutterCallPath(deviceControllerHost, "SubscriptionCallback/onSubscriptionEstablished")
                 try {
@@ -1524,7 +1524,7 @@ fun read(params: String): String {
         control.getConnectedDevicePointer(nodeId, object : GetConnectedDeviceCallbackJni.GetConnectedDeviceCallback {
 
             override fun onDeviceConnected(devicePointer: Long) {
-                control.readPath(reportCallback, devicePointer, attributePaths, eventPaths, isFabricFiltered, imTimeoutMs ?: 0, eventMin)
+                control.readPathWithManagedCallback(reportCallback, devicePointer, attributePaths, eventPaths, isFabricFiltered, imTimeoutMs ?: 0, eventMin)
             }
 
             override fun onConnectionFailure(nodeId: Long, error: java.lang.Exception?) {
@@ -1534,7 +1534,7 @@ fun read(params: String): String {
 
         })
     } else {
-        control.readPath(reportCallback, connectDevicePointer.toString().toLong(), attributePaths, eventPaths, isFabricFiltered, imTimeoutMs ?: 0, eventMin)
+        control.readPathWithManagedCallback(reportCallback, connectDevicePointer.toString().toLong(), attributePaths, eventPaths, isFabricFiltered, imTimeoutMs ?: 0, eventMin)
     }
 
 
@@ -1611,7 +1611,7 @@ fun write(params: String): String {
     if (connectDevicePointer == JSONObject.NULL || connectDevicePointer == null) {
         control.getConnectedDevicePointer(nodeId, object : GetConnectedDeviceCallbackJni.GetConnectedDeviceCallback {
             override fun onDeviceConnected(devicePointer: Long) {
-                control.write(wc, devicePointer, attributePaths, imTimeoutMs ?: 0, timedRequestTimeoutMs ?: 0)
+                control.writeWithManagedCallback(wc, devicePointer, attributePaths, timedRequestTimeoutMs ?: 0, imTimeoutMs ?: 0)
             }
 
             override fun onConnectionFailure(nodeId: Long, error: java.lang.Exception?) {
@@ -1620,7 +1620,7 @@ fun write(params: String): String {
             }
         })
     } else {
-        control.write(wc, connectDevicePointer.toString().toLong(), attributePaths, imTimeoutMs ?: 0, timedRequestTimeoutMs ?: 0)
+        control.writeWithManagedCallback(wc, connectDevicePointer.toString().toLong(), attributePaths, timedRequestTimeoutMs ?: 0, imTimeoutMs ?: 0)
     }
 
     return createFlutterRequestResult(0, JSONObject())
