@@ -2,15 +2,17 @@
 
 This directory contains the reproducible build pipeline for the vendored
 `ios/frameworks/ZGMatter.framework`. The framework is generated from the pinned
-official `connectedhomeip` commit in [`UPSTREAM_SHA`](UPSTREAM_SHA), with six
-small feature patches and a mechanical `MTR`/`Matter` to `ZGMTR`/`ZGMatter`
-rename applied in a clean detached worktree.
+official `connectedhomeip` commit in [`UPSTREAM_SHA`](UPSTREAM_SHA), with a
+small set of reviewed feature/compatibility patches and a mechanical
+`MTR`/`Matter` to `ZGMTR`/`ZGMatter` rename applied in a clean detached
+worktree.
 
 ## Layout
 
 ```text
 ios/zgmatter/
 ├── UPSTREAM_SHA
+├── audit_ios_bundle.py
 ├── build_zgmatter_framework.sh
 ├── rename_mtr_to_zgmtr.py
 └── patches/
@@ -46,8 +48,10 @@ ios/zgmatter/build_zgmatter_framework.sh \
 
 The script creates a temporary clean worktree, checks every patch with
 `git apply --check`, applies the patches, performs the rename, builds an
-iPhoneOS arm64 framework, validates the expected symbols and headers, and
-copies the result into `ios/frameworks/ZGMatter.framework`.
+iPhoneOS arm64 framework, removes linker-only `.tbd` stubs, validates the
+expected symbols, headers, Mach-O platform, install name, and App Store
+packaging shape, and copies the result into
+`ios/frameworks/ZGMatter.framework`.
 
 Common variants:
 
@@ -85,3 +89,25 @@ silently producing a framework with missing ZG functionality.
 
 See [`../../doc/zgmatter-build.md`](../../doc/zgmatter-build.md) for the full
 maintainer guide and validation evidence.
+
+## Audit an app or framework
+
+Use the audit tool before uploading a build. It checks embedded frameworks for
+`.tbd` linker stubs, simulator/macOS slices, Apple platform framework IDs,
+install-name mismatches, and unrenamed `MTR` Objective-C classes.
+
+```bash
+# Framework or xcarchive produced locally
+python3 ios/zgmatter/audit_ios_bundle.py audit path/to/ZGMatter.framework
+python3 ios/zgmatter/audit_ios_bundle.py audit path/to/App.xcarchive
+
+# IPA downloaded from Xcode Organizer or built by CI
+python3 ios/zgmatter/audit_ios_bundle.py audit path/to/App.ipa --json /tmp/audit.json
+
+# Compare a previous known-good framework with the current candidate
+python3 ios/zgmatter/audit_ios_bundle.py compare old/ZGMatter.framework new/ZGMatter.framework
+```
+
+The command exits non-zero when it finds a blocking App Store issue. A `.tbd`
+file inside a framework is reported as `ITMS-90565_TBD_STUB`: Xcode uses it for
+linking, but it must not be part of the submitted app bundle.

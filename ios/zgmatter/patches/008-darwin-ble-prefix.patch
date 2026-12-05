@@ -1,0 +1,68 @@
+diff --git a/src/platform/Darwin/BleConnectionDelegateImpl.mm b/src/platform/Darwin/BleConnectionDelegateImpl.mm
+index 8bde8d8..0c0fb51 100644
+--- a/src/platform/Darwin/BleConnectionDelegateImpl.mm
++++ b/src/platform/Darwin/BleConnectionDelegateImpl.mm
+@@ -58,7 +58,7 @@ typedef NS_ENUM(uint8_t, BleConnectionMode) {
+     kConnecting,
+ };
+ 
+-@interface MTRBleConnection : NSObject <CBCentralManagerDelegate, CBPeripheralDelegate>
++@interface ZGMTRBleConnection : NSObject <CBCentralManagerDelegate, CBPeripheralDelegate>
+ 
+ @property (strong, nonatomic) dispatch_queue_t workQueue; // the CHIP work queue
+ @property (strong, nonatomic) CBCentralManager * centralManager;
+@@ -95,7 +95,7 @@ - (void)removePeripheralsFromCache;
+ namespace chip {
+ namespace DeviceLayer {
+     namespace Internal {
+-        MTRBleConnection * ble;
++        ZGMTRBleConnection * ble;
+ 
+         void BleConnectionDelegateImpl::NewConnection(
+             Ble::BleLayer * bleLayer, void * appState, const SetupDiscriminator & deviceDiscriminator)
+@@ -146,7 +146,7 @@ - (void)removePeripheralsFromCache;
+             }
+ 
+             [ble stop];
+-            ble = [[MTRBleConnection alloc] initWithDiscriminators:desiredDiscriminators];
++            ble = [[ZGMTRBleConnection alloc] initWithDiscriminators:desiredDiscriminators];
+             ble.bleLayer = bleLayer;
+             ble.appState = appState;
+             ble.onConnectionComplete = onConnectionComplete;
+@@ -209,7 +209,7 @@ - (void)removePeripheralsFromCache;
+             }
+ 
+             [ble stop];
+-            ble = [[MTRBleConnection alloc] initWithDelegate:delegate prewarm:prewarm];
++            ble = [[ZGMTRBleConnection alloc] initWithDelegate:delegate prewarm:prewarm];
+             // Do _not_ set onConnectionComplete and onConnectionError
+             // here.  The connection callbacks we have expect an appState
+             // that we do not have here, and in any case connection
+@@ -241,12 +241,12 @@ - (void)removePeripheralsFromCache;
+ } // namespace DeviceLayer
+ } // namespace chip
+ 
+-@interface MTRBleConnection ()
++@interface ZGMTRBleConnection ()
+ @property (nonatomic, readonly) int32_t totalDevicesAdded;
+ @property (nonatomic, readonly) int32_t totalDevicesRemoved;
+ @end
+ 
+-@implementation MTRBleConnection {
++@implementation ZGMTRBleConnection {
+     CBUUID * _chipServiceUUID;
+ }
+ 
+diff --git a/src/platform/Darwin/BlePlatformDelegateImpl.mm b/src/platform/Darwin/BlePlatformDelegateImpl.mm
+index 4aa2dc5..fb42b17 100644
+--- a/src/platform/Darwin/BlePlatformDelegateImpl.mm
++++ b/src/platform/Darwin/BlePlatformDelegateImpl.mm
+@@ -89,7 +89,7 @@
+                 [manager cancelPeripheralConnection:peripheral];
+ 
+             // TODO: This does not cause our BleConnectionDelegateImpl to let go of the CBPeripheral
+-            // since MTRBleConnection does not implement centralManager:didDisconnectPeripheral:error:
++            // since ZGMTRBleConnection does not implement centralManager:didDisconnectPeripheral:error:
+ 
+             return CHIP_NO_ERROR;
+         }

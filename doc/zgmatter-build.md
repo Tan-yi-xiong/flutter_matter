@@ -21,15 +21,18 @@ The tool directory contains:
 ios/zgmatter/
 ├── UPSTREAM_SHA
 ├── build_zgmatter_framework.sh
+├── audit_ios_bundle.py
 ├── rename_mtr_to_zgmtr.py
 ├── README.md
 └── patches/
 ```
 
-The seven patches preserve the ZG feature contract that is not available through
+The eight patches preserve the ZG feature contract that is not available through
 the official public Objective-C API: subscription ID delivery, pre-encoded
 batch attribute writes, subscription shutdown, raw TLV data, fabric index,
-commissioning-stage forwarding, and pre-encoded command-field TLV support.
+commissioning-stage forwarding, pre-encoded command-field TLV support, and
+renaming the Darwin BLE helper from `MTRBleConnection` to
+`ZGMTRBleConnection`.
 
 ## Path contract
 
@@ -113,10 +116,19 @@ ios/zgmatter/build_zgmatter_framework.sh \
   --bootstrap-deps
 ```
 
-The build writes `build-info.txt`, `xcodebuild.log`, and symbol/header evidence
-to the output directory. It verifies the arm64 Mach-O binary, the ZG public
-methods and headers, `ZGCSRInfo`/`ZGAttestationInfo`, and the absence of the
-legacy custom BLE classes.
+The build writes `build-info.txt`, `xcodebuild.log`, symbol/header evidence,
+and `framework-audit.json` to the output directory. It removes linker-only
+`.tbd` TAPI stubs before packaging, verifies the arm64 IOS Mach-O binary, the
+framework install name, `CFBundleSupportedPlatforms`, the ZG public methods and
+headers, `ZGCSRInfo`/`ZGAttestationInfo`, and the absence of unprefixed
+Objective-C `MTR` classes. The App Store packaging audit is also available as a
+standalone command:
+
+```bash
+python3 ios/zgmatter/audit_ios_bundle.py audit path/to/ZGMatter.framework
+python3 ios/zgmatter/audit_ios_bundle.py audit path/to/App.xcarchive
+python3 ios/zgmatter/audit_ios_bundle.py audit path/to/App.ipa --json /tmp/audit.json
+```
 
 ## Updating upstream
 
@@ -150,6 +162,24 @@ xcodebuild -quiet \
 Record the upstream SHA and framework binary SHA-256 from
 `build-info.txt` in the release evidence. Do not publish a framework built from
 an uncommitted upstream pin.
+
+Run the packaging audit against the final archive or IPA before upload:
+
+```bash
+python3 ios/zgmatter/audit_ios_bundle.py audit path/to/App.xcarchive
+python3 ios/zgmatter/audit_ios_bundle.py audit path/to/App.ipa
+```
+
+A `.tbd` file inside an embedded framework is a blocking finding
+(`ITMS-90565_TBD_STUB`). Xcode can keep the stub in its link product, but the
+vendored framework and final app bundle must not contain it. The audit also
+compares a known-good framework against a candidate:
+
+```bash
+python3 ios/zgmatter/audit_ios_bundle.py compare \
+  path/to/previous/ZGMatter.framework \
+  path/to/current/ZGMatter.framework
+```
 
 ## Platform notes
 

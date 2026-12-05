@@ -41,6 +41,7 @@ PLUGIN_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 PATCHES_DIR="$SCRIPT_DIR/patches"
 UPSTREAM_SHA_FILE="$SCRIPT_DIR/UPSTREAM_SHA"
 RENAME_TOOL="$SCRIPT_DIR/rename_mtr_to_zgmtr.py"
+AUDIT_TOOL="$SCRIPT_DIR/audit_ios_bundle.py"
 
 UPSTREAM_REMOTE="${ZGMATTER_UPSTREAM_REMOTE:-https://github.com/project-chip/connectedhomeip.git}"
 DEPLOYMENT_TARGET="${ZGMATTER_DEPLOYMENT_TARGET:-14.0}"
@@ -167,6 +168,7 @@ fi
 [[ -f "$UPSTREAM_SHA_FILE" ]] || { echo "ERROR: missing $UPSTREAM_SHA_FILE" >&2; exit 1; }
 [[ -d "$PATCHES_DIR" ]] || { echo "ERROR: missing $PATCHES_DIR" >&2; exit 1; }
 [[ -f "$RENAME_TOOL" ]] || { echo "ERROR: missing $RENAME_TOOL" >&2; exit 1; }
+[[ -f "$AUDIT_TOOL" ]] || { echo "ERROR: missing $AUDIT_TOOL" >&2; exit 1; }
 
 mkdir -p "$OUT_DIR"
 OUT_DIR="$(cd "$OUT_DIR" && pwd)"
@@ -306,6 +308,14 @@ GN
   export CHIP_NO_ACTIVATE=1
 fi
 
+# Pigweed's generated GN files import
+# getenv("_PW_ACTUAL_ENVIRONMENT_ROOT")/build_overrides/pigweed_environment.gni.
+# Export it explicitly because the dependency-cache path skips activate.sh and
+# the bootstrap path runs activation in a subshell.
+if [[ -d "$SOURCE_DIR/.environment" ]]; then
+  export _PW_ACTUAL_ENVIRONMENT_ROOT="$SOURCE_DIR/.environment"
+fi
+
 PIGWEED_ROOT="$SOURCE_DIR/.environment/cipd/packages/pigweed"
 if [[ ! -x "$PIGWEED_ROOT/gn" || ! -x "$PIGWEED_ROOT/bin/ninja" ]]; then
   echo "ERROR: Pigweed gn/ninja not found under $PIGWEED_ROOT" >&2
@@ -345,6 +355,27 @@ fi
 BINARY="$FRAMEWORK/ZGMatter"
 [[ -f "$BINARY" ]] || { echo "ERROR: missing $BINARY" >&2; exit 1; }
 
+# Xcode 26.2 emits a TAPI linker stub for this framework. It is useful for
+# linking, but including it in the app bundle triggers App Store ITMS-90565
+# ("Do not include platform frameworks"). Keep it out of the vendorable
+# framework before any validation or copy step.
+echo "Removing linker-only TAPI stubs..."
+TBD_LIST="$OUT_DIR/tbd-files.txt"
+find "$FRAMEWORK" -type f -name '*.tbd' -print > "$TBD_LIST"
+if [[ -s "$TBD_LIST" ]]; then
+  sed 's/^/  - /' "$TBD_LIST"
+  python3 - "$TBD_LIST" <<'PY'
+from pathlib import Path
+import sys
+for raw in Path(sys.argv[1]).read_text(encoding="utf-8").splitlines():
+    Path(raw).unlink(missing_ok=True)
+PY
+fi
+if find "$FRAMEWORK" -type f -name '*.tbd' -print -quit | grep -q .; then
+  echo "ERROR: .tbd stub remains in $FRAMEWORK" >&2
+  exit 1
+fi
+
 echo "Validating framework..."
 FILE_OUTPUT="$OUT_DIR/file.txt"
 LIPO_OUTPUT="$OUT_DIR/lipo.txt"
@@ -380,6 +411,11 @@ if grep -Eq '_OBJC_CLASS_\$_(CSRInfo|AttestationInfo|ZGMTRBleManager|ZGMTRBlePla
   echo "ERROR: forbidden unprefixed/custom-BLE class found" >&2
   exit 1
 fi
+if grep -Eq '_OBJC_(META)?CLASS_\$_MTR[A-Za-z0-9_]+' "$NM_OUTPUT"; then
+  echo "ERROR: unprefixed Objective-C MTR class found" >&2
+  grep -E '_OBJC_(META)?CLASS_\$_MTR[A-Za-z0-9_]+' "$NM_OUTPUT" >&2
+  exit 1
+fi
 if [[ -n "$(find "$FRAMEWORK/Headers" -maxdepth 1 -name 'MTR*.h' -print -quit)" ]]; then
   echo "ERROR: unprefixed MTR public header found" >&2
   exit 1
@@ -397,6 +433,9 @@ for declaration in \
   fi
 done
 
+AUDIT_JSON="$OUT_DIR/framework-audit.json"
+python3 "$AUDIT_TOOL" audit "$FRAMEWORK" --json "$AUDIT_JSON"
+
 SHA256="$(shasum -a 256 "$BINARY" | awk '{print $1}')"
 cat > "$OUT_DIR/build-info.txt" <<EOF
 upstream_sha=$UPSTREAM_SHA
@@ -404,6 +443,7 @@ deployment_target=$DEPLOYMENT_TARGET
 framework=$FRAMEWORK
 binary_sha256=$SHA256
 build_log=$BUILD_LOG
+framework_audit=$AUDIT_JSON
 EOF
 
 echo "  framework : $FRAMEWORK"
@@ -425,14 +465,11 @@ if p.exists():
     shutil.rmtree(p)
 PY
     cp -R "$FRAMEWORK" "$TMP_DEST"
-    python3 - "$DEST" <<'PY'
-import shutil
-import sys
-from pathlib import Path
-p = Path(sys.argv[1])
-if p.exists():
-    shutil.rmtree(p)
-PY
+    if [[ -e "$DEST" ]]; then
+      BACKUP="${TMPDIR:-/tmp}/ZGMatter.framework.previous.$$"
+      mv "$DEST" "$BACKUP"
+      echo "Previous framework moved to $BACKUP"
+    fi
     mv "$TMP_DEST" "$DEST"
     echo "Copied framework to $DEST"
   fi
