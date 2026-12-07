@@ -1,3 +1,13 @@
+## 0.0.14
+
+### iOS Packaging
+- Rebuilt the vendored `ZGMatter.framework` to remove the `ZGMatter.tbd` TAPI stub that caused App Store validation failure `ITMS-90565`.
+- Renamed the Darwin BLE helper `MTRBleConnection` to `ZGMTRBleConnection`.
+- Added the standalone iOS bundle audit tool, updated the reproducible framework build pipeline, and added an artifact regression test.
+
+### Compatibility
+- No public Dart API, MethodChannel, JSON envelope, or callback contract changes.
+
 ## 0.0.13
 
 ### Android
