@@ -19,6 +19,7 @@ import '../infrastructure/storage/wifi_credential_cache.dart';
 import '../infrastructure/wifi/wifi.dart';
 import '../presentation/presentation.dart';
 import 'agent_bridge_projection.dart';
+import 'android_runtime_permissions.dart';
 import 'live_device_test_agent_host.dart';
 import 'widget_screenshot_capture.dart';
 
@@ -58,6 +59,7 @@ class DeviceTestAppRuntime {
   static Future<DeviceTestAppRuntime> create() async {
     final platformInfo = await PlatformInfoService().load();
     final controllerPlatform = ControllerPlatform.parse(platformInfo.platform);
+    await ensureAndroidRuntimePermissions(controllerPlatform);
     final runDirectory = RunDirectory();
     final secureSecrets = ProvisioningSecretStore(
       secureStore: SecureSecretStore(),

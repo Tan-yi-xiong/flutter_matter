@@ -69,6 +69,14 @@ abstract interface class OnboardingPayloadReader {
   Future<OnboardingPayload> parse(String setupCode);
 }
 
+/// Native setup-code parsing failed without exposing the payload in logs.
+class OnboardingPayloadParseException implements Exception {
+  const OnboardingPayloadParseException(this.failureType);
+
+  /// The native/Dart exception type, never the setup code or native payload.
+  final String failureType;
+}
+
 /// Paths to the two report artifacts generated from one report object.
 class DeviceTestReportFiles {
   const DeviceTestReportFiles({

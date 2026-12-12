@@ -276,6 +276,17 @@ class DeviceTestAppController extends ChangeNotifier
         busy: false,
         errorMessage: 'The setup code or network credentials are invalid.',
       );
+    } on OnboardingPayloadParseException catch (error) {
+      debugPrint(
+        'Device test setup code parse failed: '
+        'type=${error.failureType}.',
+      );
+      _setState(
+        busy: false,
+        errorMessage:
+            'The Matter setup code could not be parsed. Use the full QR '
+            'payload beginning with MT: or a valid manual pairing code.',
+      );
     } on Object {
       _setState(
         busy: false,

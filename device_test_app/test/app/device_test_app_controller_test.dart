@@ -68,6 +68,26 @@ void main() {
     expect(harness.controller.state.errorMessage, contains('cleanup'));
   });
 
+  test('reports setup-code parse failures before automatic cleanup', () async {
+    final onboarding = FakeOnboardingPayloadReader()
+      ..error = const OnboardingPayloadParseException('PlatformException');
+    final harness = buildHarness(
+      schemaJson: schemaJson,
+      onboarding: onboarding,
+    );
+    addTearDown(harness.close);
+    await harness.controller.initialize();
+
+    await harness.controller.startRun(setupRequest());
+    await pumpEventQueue();
+
+    expect(harness.onboarding.parseCount, 1);
+    expect(harness.maintenance.prepareCount, 0);
+    expect(harness.secrets.saved, isEmpty);
+    expect(harness.runner.startRequest, isNull);
+    expect(harness.controller.state.errorMessage, contains('setup code'));
+  });
+
   test('loads Wi-Fi prefill without projecting it into UI state', () async {
     final harness = buildHarness(schemaJson: schemaJson);
     addTearDown(harness.close);

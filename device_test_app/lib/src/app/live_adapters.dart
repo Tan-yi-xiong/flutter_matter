@@ -240,7 +240,17 @@ class MethodChannelOnboardingPayloadReader implements OnboardingPayloadReader {
   final OnboardingPayloadParser _parser;
 
   @override
-  Future<OnboardingPayload> parse(String setupCode) => _parser.parse(setupCode);
+  Future<OnboardingPayload> parse(String setupCode) async {
+    try {
+      return await _parser.parse(setupCode);
+    } on FormatException {
+      rethrow;
+    } on ArgumentError {
+      rethrow;
+    } on Object catch (error) {
+      throw OnboardingPayloadParseException(error.runtimeType.toString());
+    }
+  }
 }
 
 /// Adapts the report file repository to the app-facing artifact port.

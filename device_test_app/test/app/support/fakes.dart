@@ -115,10 +115,14 @@ class FakeOnboardingPayloadReader implements OnboardingPayloadReader {
 
   final int setupPinCode;
   int parseCount = 0;
+  Object? error;
 
   @override
   Future<OnboardingPayload> parse(String setupCode) async {
     parseCount++;
+    if (error != null) {
+      throw error!;
+    }
     return OnboardingPayload(
       version: 0,
       vendorId: 1,
@@ -407,13 +411,14 @@ ControllerHarness buildHarness({
   FakeProvisioningSecrets? secrets,
   FakeRunMaintenance? maintenance,
   FakeWifiSetup? wifiSetup,
+  FakeOnboardingPayloadReader? onboarding,
 }) {
   final fakeRunner = runner ?? FakeDeviceTestRunner();
   final fakeBootstrap = FakeDeviceTestBootstrap(appBootstrap ?? bootstrap());
   final fakeSecrets = secrets ?? FakeProvisioningSecrets();
   final fakeMaintenance = maintenance ?? FakeRunMaintenance();
   final fakeWifiSetup = wifiSetup ?? FakeWifiSetup();
-  final fakeOnboarding = FakeOnboardingPayloadReader();
+  final fakeOnboarding = onboarding ?? FakeOnboardingPayloadReader();
   final fakeArtifacts = FakeReportArtifacts(schemaJson);
   final fakeSharing = FakeReportSharing();
   final prompts = OperatorPromptBroker();
