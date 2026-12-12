@@ -89,6 +89,28 @@ static NSError *FlutterMatterOperationError(NSString *message) {
                            userInfo:@{NSLocalizedDescriptionKey: message ?: @"Matter operation failed."}];
 }
 
+// The suppress-response selector is an additive ZGMatter extension. Keep it
+// private to the plugin bridge so builds with an older framework fail at runtime
+// with a channel error instead of referencing an unavailable selector.
+@interface ZGMTRBaseDevice (FlutterMatterSuppressResponse)
+- (void)invokeCommandWithEndpointID:(NSNumber *)endpointID
+                          clusterID:(NSNumber *)clusterID
+                          commandID:(NSNumber *)commandID
+                      commandFields:(id)commandFields
+                 timedInvokeTimeout:(NSNumber * _Nullable)timeoutMs
+                  suppressResponse:(BOOL)suppressResponse
+                              queue:(dispatch_queue_t)queue
+                         completion:(ZGMTRDeviceResponseHandler)completion;
+@end
+
+static BOOL FlutterMatterRequireSuppressResponseSelector(ZGMTRBaseDevice *baseDevice) {
+    if ([baseDevice respondsToSelector:@selector(invokeCommandWithEndpointID:clusterID:commandID:commandFields:timedInvokeTimeout:suppressResponse:queue:completion:)]) {
+        return YES;
+    }
+    @throw [[FlutterMatterArgumentException alloc] initWithArgumentName:@"suppressResponse"
+                                                                 message:@"The current ZGMatter framework does not support suppressResponse; rebuild it with ios/zgmatter/patches/009-suppress-response.patch."];
+}
+
 static BOOL FlutterMatterInvokeCallback(NSString *path, NSDictionary *payload) {
     @try {
         NSString *arguments = toJSONStringFromObject(payload ?: @{});
@@ -102,6 +124,23 @@ static BOOL FlutterMatterInvokeCallback(NSString *path, NSDictionary *payload) {
         FlutterMatterLogException(path ?: @"callback delivery", exception);
         return NO;
     }
+}
+
+// The framework callback bridge is non-keepalive, and patch 009 sets
+// NSObjectCommandCallback::mCalledCallback before synthesizing success, so a
+// suppressed invoke reaches this helper at most once per request.
+static void FlutterMatterInvokeSuppressedCompletion(NSString *handle, NSString *callbackId, NSError *error) {
+    if (error != nil) {
+        FlutterMatterInvokeCallback(createFlutterCallPath(deviceControllerHost, @"InvokeCallback/onError"), @{
+            jsonKeyHandle: handle,
+            @"invokeCallbackPoint": callbackId,
+            @"error": FlutterMatterSafeNSErrorSummary(error),
+        });
+    }
+    FlutterMatterInvokeCallback(createFlutterCallPath(deviceControllerHost, @"InvokeCallback/onDone"), @{
+        jsonKeyHandle: handle,
+        @"invokeCallbackPoint": callbackId,
+    });
 }
 
 /////////// Callbacks
@@ -1185,21 +1224,27 @@ static NSString *invoke(NSString *params) {
     }
     NSString *callbackId = FlutterMatterRequiredString(jsonObject, @"callback");
     NSNumber *nodeId = FlutterMatterRequiredNumber(jsonObject, @"nodeId");
-    
+
     // Timed commands such as AdministratorCommissioning.RevokeCommissioning
     // require the SDK's timed-invoke path; imTimeoutMs is not a substitute.
     NSNumber *timedRequestTimeoutMs = FlutterMatterOptionalNumber(jsonObject, @"timedRequestTimeoutMs") ?: @(0);
     (void)FlutterMatterOptionalNumber(jsonObject, @"imTimeoutMs");
-    
+    NSNumber *suppressResponseValue = FlutterMatterOptionalBoolean(jsonObject, @"suppressResponse") ?: @(NO);
+    BOOL suppressResponse = [suppressResponseValue isEqualToNumber:@(YES)];
+    if (suppressResponse && [timedRequestTimeoutMs compare:@(0)] != NSOrderedSame) {
+        @throw [[FlutterMatterArgumentException alloc] initWithArgumentName:@"suppressResponse"
+                                                                     message:@"suppressResponse cannot be combined with a timed invoke."];
+    }
+
     NSDictionary *invokeElementJsonObject = FlutterMatterRequiredDictionary(jsonObject, @"invokeElement");
     NSNumber *endpointId = FlutterMatterRequiredPathID(invokeElementJsonObject, @"endpointId");
     NSNumber *clusterId = FlutterMatterRequiredPathID(invokeElementJsonObject, @"clusterId");
     NSNumber *commandId = FlutterMatterRequiredPathID(invokeElementJsonObject, @"commandId");
     NSNumber *groupId = FlutterMatterOptionalNumber(invokeElementJsonObject, @"groupId") ?: @(0);
     NSData *tlv = FlutterMatterRequiredByteArray(invokeElementJsonObject, @"tlv");
-    
+
     NSNumber *connectContext = FlutterMatterOptionalNumber(jsonObject, @"connectContext");
-    
+
     FlutterDeviceController *fdc = FlutterMatterControllerForHandle(handle);
     ZGMTRBaseDevice *baseDevice = getBaseDevice(fdc, nodeId, connectContext);
     if (baseDevice == nil) {
@@ -1207,7 +1252,34 @@ static NSString *invoke(NSString *params) {
             @"error": @"Connected device was not found.",
         });
     }
-    [baseDevice invokeCommandWithEndpointID:endpointId clusterID:clusterId commandID:commandId commandFields:tlv timedInvokeTimeout:[timedRequestTimeoutMs isEqualToNumber:@(0)] ? nil : timedRequestTimeoutMs queue:connectDeviceQueue completion:^(NSArray<NSDictionary<NSString *,id> *> * _Nullable values, NSError * _Nullable error) {
+    if (suppressResponse) {
+        FlutterMatterRequireSuppressResponseSelector(baseDevice);
+    }
+
+    if (suppressResponse) {
+        // CommandSender completes a suppressed invoke as soon as SendMessage succeeds;
+        // this v1 reports a local send success without waiting for execution or an MRP ACK.
+        [baseDevice invokeCommandWithEndpointID:endpointId
+                                      clusterID:clusterId
+                                      commandID:commandId
+                                  commandFields:tlv
+                             timedInvokeTimeout:nil
+                              suppressResponse:YES
+                                          queue:connectDeviceQueue
+                                     completion:^(NSArray<NSDictionary<NSString *,id> *> * _Nullable values, NSError * _Nullable error) {
+                                         (void)values;
+                                         FlutterMatterInvokeSuppressedCompletion(handle, callbackId, error);
+                                     }];
+        return createFlutterRequestResultWithCode(0, @{});
+    }
+
+    [baseDevice invokeCommandWithEndpointID:endpointId
+                                  clusterID:clusterId
+                                  commandID:commandId
+                              commandFields:tlv
+                         timedInvokeTimeout:[timedRequestTimeoutMs isEqualToNumber:@(0)] ? nil : timedRequestTimeoutMs
+                                      queue:connectDeviceQueue
+                                 completion:^(NSArray<NSDictionary<NSString *,id> *> * _Nullable values, NSError * _Nullable error) {
         @try {
             if (error) {
                 FlutterMatterInvokeCallback(createFlutterCallPath(deviceControllerHost, @"InvokeCallback/onError"), @{

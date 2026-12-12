@@ -43,6 +43,28 @@ void main() {
     );
   });
 
+  test('invoke collector treats onDone as success when suppressed', () async {
+    final collector = MatterInvokeCollector(suppressResponse: true);
+    collector.onDone();
+
+    final result = await collector.wait(const Duration(milliseconds: 100));
+    expect(result.successCode, 0);
+    expect(result.isSuccess, isTrue);
+  });
+
+  test(
+    'invoke collector still fails on bare onDone without suppression',
+    () async {
+      final collector = MatterInvokeCollector();
+      collector.onDone();
+
+      await expectLater(
+        collector.wait(const Duration(milliseconds: 100)),
+        throwsA(isA<MatterException>()),
+      );
+    },
+  );
+
   test('invoke collector stops waiting on a response', () async {
     final collector = MatterInvokeCollector();
     collector.onResponse(InvokeElement.create(1, 6, 1, null, null), 0);

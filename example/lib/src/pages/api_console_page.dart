@@ -106,6 +106,9 @@ class _ApiConsolePageState extends State<ApiConsolePage> {
             tlv: tlv,
           ),
         );
+        if (reply == null) {
+          throw StateError('Invoke completed without a response.');
+        }
         return OperationResult(
           success: reply.successCode == 0,
           summary: 'Invoke response ${reply.successCode}.',

@@ -211,6 +211,8 @@ void main() {
           OnOffCommand.toggle,
         ]),
       );
+      expect(hardware.onOff.invokedCommands.last, OnOffCommand.toggle);
+      expect(hardware.onOff.invokedSuppressFlags.last, isTrue);
     });
 
     test('establishes On before changing to Off when starting Off', () async {
@@ -224,6 +226,7 @@ void main() {
 
       expect(outcome.status, DeviceTestStatus.passed);
       expect(hardware.onOff.invokedCommands.first, OnOffCommand.on);
+      expect(hardware.onOff.invokedSuppressFlags.last, isTrue);
     });
 
     test('fails when an invocation does not change state', () async {

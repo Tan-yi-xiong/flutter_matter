@@ -1,0 +1,158 @@
+diff --git a/src/darwin/Framework/CHIP/MTRBaseDevice.mm b/src/darwin/Framework/CHIP/MTRBaseDevice.mm
+--- a/src/darwin/Framework/CHIP/MTRBaseDevice.mm
++++ b/src/darwin/Framework/CHIP/MTRBaseDevice.mm
+@@ -1494,10 +1494,12 @@
+         , mOnDone(aOnDone)
+         , mClusterId(clusterId)
+         , mCommandId(commandId)
++        , mSuppressedPath(NullOptional)
+     {
+     }
+ 
+     void SetOnDoneCallback(OnDoneCallbackType callback) { mOnDone = callback; }
++    void SetSuppressedPath(const app::ConcreteCommandPath & aCommandPath) { mSuppressedPath.SetValue(aCommandPath); }
+ 
+ private:
+     void OnResponse(app::CommandSender * apCommandSender, const app::ConcreteCommandPath & aCommandPath,
+@@ -1516,12 +1518,20 @@
+     void OnDone(app::CommandSender * apCommandSender) override
+     {
+         if (!mCalledCallback) {
+-            // This can happen if the server sends a response with an empty
+-            // InvokeResponses list.  Since we are not sending wildcard command
+-            // paths, that's not a valid response and we should treat it as an
+-            // error.  Use the error we would have gotten if we in fact expected
+-            // a nonempty list.
+-            OnError(apCommandSender, CHIP_END_OF_TLV);
++            if (mSuppressedPath.HasValue()) {
++                // A suppressed invoke has no InvokeResponse. The sender only
++                // completes after SendMessage succeeds, so report that as one
++                // synthetic success rather than an empty-response error.
++                mCalledCallback = true;
++                mOnSuccess(mSuppressedPath.Value(), app::StatusIB(), MTRDataValueDictionaryDecodableType());
++            } else {
++                // This can happen if the server sends a response with an empty
++                // InvokeResponses list.  Since we are not sending wildcard command
++                // paths, that's not a valid response and we should treat it as an
++                // error.  Use the error we would have gotten if we in fact expected
++                // a nonempty list.
++                OnError(apCommandSender, CHIP_END_OF_TLV);
++            }
+         }
+ 
+         mOnDone(apCommandSender);
+@@ -1534,6 +1544,7 @@
+     // Id of the command we send.
+     chip::CommandId mCommandId;
+     bool mCalledCallback = false;
++    Optional<app::ConcreteCommandPath> mSuppressedPath;
+ };
+ 
+ void NSObjectCommandCallback::OnResponse(app::CommandSender * apCommandSender, const app::ConcreteCommandPath & aCommandPath,
+@@ -1581,6 +1592,71 @@
+     // We don't have a way to communicate a non-default invoke timeout
+     // here for now.
+     // TODO: https://github.com/project-chip/connectedhomeip/issues/24563
++    [self _invokeCommandWithEndpointID:endpointID
++                             clusterID:clusterID
++                             commandID:commandID
++                         commandFields:commandFields
++                    timedInvokeTimeout:timeoutMs
++           serverSideProcessingTimeout:nil
++                               logCall:YES
++                                 queue:queue
++                            completion:completion];
++}
++
++- (void)invokeCommandWithEndpointID:(NSNumber *)endpointID
++                          clusterID:(NSNumber *)clusterID
++                          commandID:(NSNumber *)commandID
++                      commandFields:(id)commandFields
++                 timedInvokeTimeout:(NSNumber * _Nullable)timeoutMs
++                  suppressResponse:(BOOL)suppressResponse
++                              queue:(dispatch_queue_t)queue
++                         completion:(MTRDeviceResponseHandler)completion
++{
++    if (suppressResponse && timeoutMs != nil) {
++        dispatch_async(queue, ^{ completion(nil, [NSError errorWithDomain:MTRErrorDomain code:MTRErrorCodeInvalidArgument userInfo:nil]); });
++        return;
++    }
++    if (suppressResponse) {
++        auto * bridge = new MTRDataValueDictionaryCallbackBridge(queue, completion,
++            ^(ExchangeManager & exchangeManager, const SessionHandle & session, MTRDataValueDictionaryCallback successCb,
++                MTRErrorCallback failureCb, MTRCallbackBridgeBase * bridge) {
++                auto onSuccessCb = [successCb, bridge](const app::ConcreteCommandPath & commandPath, const app::StatusIB & status,
++                                       const MTRDataValueDictionaryDecodableType & responseData) {
++                    NSArray<NSDictionary<NSString *, id> *> * resultArray = @[ @ {
++                        MTRCommandPathKey : [[MTRCommandPath alloc] initWithPath:commandPath],
++                    } ];
++                    successCb(bridge, resultArray);
++                };
++                auto onFailureCb = [failureCb, bridge](CHIP_ERROR aError) { failureCb(bridge, aError); };
++                app::CommandPathParams commandPath = { static_cast<chip::EndpointId>([endpointID unsignedShortValue]), 0,
++                    static_cast<chip::ClusterId>([clusterID unsignedLongValue]),
++                    static_cast<chip::CommandId>([commandID unsignedLongValue]), (app::CommandPathFlags::kEndpointIdValid) };
++                auto decoder = chip::Platform::MakeUnique<NSObjectCommandCallback>(
++                    commandPath.mClusterId, commandPath.mCommandId, onSuccessCb, onFailureCb);
++                VerifyOrReturnError(decoder != nullptr, CHIP_ERROR_NO_MEMORY);
++
++                auto rawDecoderPtr = decoder.get();
++                auto onDoneCb = [rawDecoderPtr](app::CommandSender * commandSender) {
++                    chip::Platform::Delete(commandSender);
++                    chip::Platform::Delete(rawDecoderPtr);
++                };
++                decoder->SetOnDoneCallback(onDoneCb);
++                decoder->SetSuppressedPath(app::ConcreteCommandPath(static_cast<chip::EndpointId>([endpointID unsignedShortValue]), static_cast<chip::ClusterId>([clusterID unsignedLongValue]), static_cast<chip::CommandId>([commandID unsignedLongValue])));
++
++                auto commandSender = chip::Platform::MakeUnique<app::CommandSender>(decoder.get(), &exchangeManager, false, true);
++                VerifyOrReturnError(commandSender != nullptr, CHIP_ERROR_NO_MEMORY);
++
++                ReturnErrorOnFailure(commandSender->AddRequestData(commandPath, MTRDataValueNSDataDecodableType(commandFields),
++                    NullOptional));
++                ReturnErrorOnFailure(commandSender->SendCommandRequest(session));
++
++                decoder.release();
++                commandSender.release();
++                return CHIP_NO_ERROR;
++            });
++        std::move(*bridge).DispatchAction(self, CommandHasLargePayload(static_cast<ClusterId>([clusterID unsignedLongLongValue]), static_cast<CommandId>([commandID unsignedLongLongValue])));
++        return;
++    }
+     [self _invokeCommandWithEndpointID:endpointID
+                              clusterID:clusterID
+                              commandID:commandID
+                         commandFields:commandFields
+                    timedInvokeTimeout:timeoutMs
+           serverSideProcessingTimeout:nil
+                               logCall:YES
+                                 queue:queue
+                            completion:completion];
+}
+
+- (void)_invokeCommandWithEndpointID:(NSNumber *)endpointID
+                           clusterID:(NSNumber *)clusterID
+                           commandID:(NSNumber *)commandID
+diff --git a/src/darwin/Framework/CHIP/MTRBaseDevice_Internal.h b/src/darwin/Framework/CHIP/MTRBaseDevice_Internal.h
+--- a/src/darwin/Framework/CHIP/MTRBaseDevice_Internal.h
++++ b/src/darwin/Framework/CHIP/MTRBaseDevice_Internal.h
+@@ -133,6 +133,20 @@
+                           completion:(MTRDeviceResponseHandler)completion;
+ 
+ /**
++ * ZG extension: invoke with suppressResponse. A successful suppressed invoke
++ * reports the request command path after the request is sent, without waiting
++ * for a peer response or execution result.
++ */
++- (void)invokeCommandWithEndpointID:(NSNumber *)endpointID
++                          clusterID:(NSNumber *)clusterID
++                          commandID:(NSNumber *)commandID
++                      commandFields:(id)commandFields
++                 timedInvokeTimeout:(NSNumber * _Nullable)timeoutMs
++                  suppressResponse:(BOOL)suppressResponse
++                              queue:(dispatch_queue_t)queue
++                         completion:(MTRDeviceResponseHandler)completion;
++
++/**
+  * Like the public invokeCommandWithEndpointID but:
+  *
+  * 1) Allows passing through a serverSideProcessingTimeout.

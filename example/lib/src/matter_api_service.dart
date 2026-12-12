@@ -31,16 +31,29 @@ class MatterApiService {
     }
   }
 
-  Future<InvokeReply> invoke({
+  /// Sends [element] and returns the parsed reply when one is expected.
+  ///
+  /// With [suppressResponse] set, a successful send completes with `null` when
+  /// [InvokeCallback.onDone] arrives. That completion proves only that the
+  /// native request completed; it does not prove peer delivery or execution.
+  Future<InvokeReply?> invoke({
     required ChipDeviceController controller,
     required int nodeId,
     required InvokeElement element,
     Object? context,
     int timedRequestTimeoutMs = 0,
     int imTimeoutMs = 0,
+    bool suppressResponse = false,
     Duration timeout = const Duration(seconds: 15),
   }) async {
-    final completer = Completer<InvokeReply>();
+    if (suppressResponse && timedRequestTimeoutMs > 0) {
+      throw ArgumentError.value(
+        timedRequestTimeoutMs,
+        'timedRequestTimeoutMs',
+        'suppressResponse cannot be combined with a timed invoke',
+      );
+    }
+    final completer = Completer<InvokeReply?>();
     final callback = _InvokeCallback(
       onReplyValue: (reply) {
         if (!completer.isCompleted) {
@@ -54,9 +67,13 @@ class MatterApiService {
       },
       onDoneValue: () {
         if (!completer.isCompleted) {
-          completer.completeError(
-            StateError('Invoke completed without a response.'),
-          );
+          if (suppressResponse) {
+            completer.complete(null);
+          } else {
+            completer.completeError(
+              StateError('Invoke completed without a response.'),
+            );
+          }
         }
       },
     );
@@ -67,6 +84,7 @@ class MatterApiService {
       connectContext: context,
       timedRequestTimeoutMs: timedRequestTimeoutMs,
       imTimeoutMs: imTimeoutMs,
+      suppressResponse: suppressResponse,
     );
     return completer.future.timeout(timeout);
   }
@@ -330,7 +348,12 @@ class MatterApiService {
         writer.getEncoded(),
         null,
       ),
-    );
+    ).then((reply) {
+      if (reply == null) {
+        throw StateError('RemoveFabric completed without a response.');
+      }
+      return reply;
+    });
   }
 }
 

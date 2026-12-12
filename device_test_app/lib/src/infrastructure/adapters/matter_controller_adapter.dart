@@ -284,6 +284,7 @@ class MatterControllerAdapter
     required OperationalConnectionLease connection,
     required OnOffCommand command,
     required Duration timeout,
+    bool suppressResponse = false,
   }) async {
     final previous = await readState(connection: connection, timeout: timeout);
     final handle = _requireConnection(
@@ -293,12 +294,17 @@ class MatterControllerAdapter
     try {
       final result = await _withTimeout(
         handle.runtime.controller.invokeOnOff(
+          // A suppressed invoke cannot be timed; force the timed-request
+          // timeout to zero when the response is suppressed.
           MatterOnOffRequest(
             nodeId: connection.nodeId,
             endpointId: 1,
             command: _toMatterCommand(command),
             connection: handle.matterConnection,
-            timedRequestTimeoutMs: _milliseconds(timeout),
+            timedRequestTimeoutMs: suppressResponse
+                ? 0
+                : _milliseconds(timeout),
+            suppressResponse: suppressResponse,
           ),
         ),
         timeout,

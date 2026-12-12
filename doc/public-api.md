@@ -8,7 +8,7 @@ import 'package:flutter_matter/flutter_matter.dart';
 
 Everything exported from that library is public API. Files under `package:flutter_matter/src/` are internal; tests may import them, applications should not.
 
-The current package version is `0.0.13`.
+The current package version is `0.0.15`.
 
 Use the generated [pub.dev API reference](https://pub.dev/documentation/flutter_matter/latest/) for signatures, parameters, return values, and member-level documentation. This page records the supported import boundary, exported surface, and compatibility rules.
 
@@ -54,6 +54,30 @@ Delegates and callbacks:
 - identity: `createRootCertificate`, `createOperationalCertificate`, `publicKeyFromCSR`, `onNOCChainGeneration`
 - operations: `invoke`, `read`, `write`, `subscribe`, `unSubscription`, `connectedDevice`, `releaseConnectContext`
 - commissioning windows and fabric state: `openPairingWindowWithPIN` (deprecated; verify platform-specific semantics), `getFabricIndex`
+
+### `suppressResponse`
+
+`invoke` accepts `suppressResponse` (default `false`) as an additive
+compatibility surface added in `0.0.15`. The feature is supported on both
+platforms:
+
+- Android ships the native path through the `1.0.7` prefixed artifact
+  (`invokeWithSuppressResponse` JNI entry point).
+- iOS ships it through the vendored ZGMatter framework built with
+  `ios/zgmatter/patches/009-suppress-response.patch`.
+
+Callback semantics for a suppressed invoke:
+
+- Success reports only through `InvokeCallback.onDone`; `onResponse` is not
+  expected.
+- A local request failure reports through `InvokeCallback.onError` followed by
+  one `onDone`.
+- Completion means the local send path finished. It does not prove that the
+  peer received, accepted, or executed the command.
+- `suppressResponse` and `timedRequestTimeoutMs > 0` are mutually exclusive.
+  The Dart API rejects the combination with `ArgumentError` before platform
+  dispatch; the Android and iOS bridges also reject it with structured channel
+  errors.
 
 Exactly one Dart-visible native controller can be active per process. The shared
 `ChipDeviceControllerManager.instance` serializes acquisition and shutdown:

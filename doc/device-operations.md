@@ -26,7 +26,7 @@ await controller.read(
 );
 ```
 
-The complete implementation is [`MatterApiService.read`](../example/lib/src/matter_api_service.dart#L74-L118). It resolves the first report into a `NodeState` and handles empty reports and errors.
+The complete implementation is [`MatterApiService.read`](../example/lib/src/matter_api_service.dart#L92-L139). It resolves the first report into a `NodeState` and handles empty reports and errors.
 
 Use [Public API](public-api.md#matter-paths-and-state) to find the path and state types. `dataVersionFilters` are supported in Android subscriptions only; see [Platform support](platform-support.md#feature-availability).
 
@@ -34,13 +34,43 @@ Use [Public API](public-api.md#matter-paths-and-state) to find the path and stat
 
 Use `controller.write` with a `WriteAttributesCallback` and a list of `AttributeWriteRequest` values. The callback receives an optional status for each path and an error when the request fails.
 
-See [`MatterApiService.write`](../example/lib/src/matter_api_service.dart#L120-L156).
+See [`MatterApiService.write`](../example/lib/src/matter_api_service.dart).
 
 ## Invoke
 
-Use `controller.invoke` with an `InvokeElement` and an `InvokeCallback`. A successful response can contain TLV data or only a success status; handle both cases. The callback must also handle `onError` and `onDone`.
+Use `controller.invoke` with an `InvokeElement` and an `InvokeCallback`. A successful response can contain TLV data or only a success status; handle both cases. The callback must also handle `onError` and `onDone`. An ordinary invoke completes after the response; `onDone` follows the terminal callback and removes the callback registration.
 
-See [`MatterApiService.invoke`](../example/lib/src/matter_api_service.dart#L34-L72) and the On/Off command flow in [`DevicePage._invokeOnOff`](../example/lib/src/pages/device_page.dart#L148-L177).
+See [`MatterApiService.invoke`](../example/lib/src/matter_api_service.dart) and the On/Off command flow in [`DevicePage._invokeOnOff` / `_invokeOnOffSuppressed`](../example/lib/src/pages/device_page.dart).
+
+### Suppressed invoke responses
+
+Pass `suppressResponse: true` to an ordinary `controller.invoke` call when the command is fire-and-forget. With current native callback semantics, successful completion is reported only by `InvokeCallback.onDone`; a local request failure is reported by `onError` followed by `onDone`. `onResponse` is not expected. `suppressResponse` cannot be combined with `timedRequestTimeoutMs > 0`; the Dart API, the Android bridge, and the iOS bridge all reject the combination, and the Dart API rejects it before platform dispatch.
+
+Completion of a suppressed invoke means the native request completed, **not** that the peer device received or executed the command. A missing or rejected device-side command is not observable through this callback path. Both platforms ship native support: Android uses the `invokeWithSuppressResponse` JNI entry point in the `1.0.7` prefixed artifact, and iOS uses the vendored ZGMatter framework built with `ios/zgmatter/patches/009-suppress-response.patch`. An older Android artifact reports `onError` followed by `onDone` instead of dispatching a suppressed invoke; an unpatched iOS framework fails the channel call with a clear error.
+
+The example exposes this only through the explicit **Toggle (no response)** button in the On/Off section; ordinary Off, On, and Toggle buttons keep their normal response handling. [`MatterApiService.invoke`](../example/lib/src/matter_api_service.dart) translates suppressed `onDone` to a successful `null` reply, while [`DevicePage._invokeOnOffSuppressed`](../example/lib/src/pages/device_page.dart) renders the no-delivery caveat.
+
+```dart
+final callback = _InvokeCallback(
+  onReplyValue: (reply) {
+    // Normal invoke only: a response arrived.
+  },
+  onErrorValue: (error) {
+    // Local request error; onDone follows.
+  },
+  onDoneValue: () {
+    // Success signal for suppressResponse; the command may still be lost or rejected.
+  },
+);
+
+await controller.invoke(
+  callback,
+  nodeId,
+  element,
+  connectContext: context,
+  suppressResponse: true,
+);
+```
 
 ## Subscribe
 
@@ -48,13 +78,13 @@ Use `controller.subscribe` with a `SubscriptionCallback` or `SubscriptionCallbac
 
 To cancel, obtain the current fabric index with `controller.getFabricIndex()` and call `controller.unSubscription(fabricIndex, nodeId, subscriptionId)`.
 
-See [`MatterApiService.subscribe`](../example/lib/src/matter_api_service.dart#L158-L220) and [`DevicePage._cancelSubscription`](../example/lib/src/pages/device_page.dart#L89-L96).
+See [`MatterApiService.subscribe`](../example/lib/src/matter_api_service.dart) and [`DevicePage._cancelSubscription`](../example/lib/src/pages/device_page.dart).
 
 ## Fabric management
 
 Fabric removal is not exposed as `unPairDevice`. Read the OperationalCredentials Fabric Table, obtain the active fabric index with `getFabricIndex()`, then send `RemoveFabric` through `invoke`.
 
-The example implements both steps in [`readFabrics`](../example/lib/src/matter_api_service.dart#L286-L310) and [`removeFabric`](../example/lib/src/matter_api_service.dart#L312-L335). The guarded user flow is in [`DevicePage._removeFabric`](../example/lib/src/pages/device_page.dart#L357-L418).
+The example implements both steps in [`readFabrics`](../example/lib/src/matter_api_service.dart) and [`removeFabric`](../example/lib/src/matter_api_service.dart). The guarded user flow is in [`DevicePage._removeFabric`](../example/lib/src/pages/device_page.dart).
 
 ## Callback lifetime
 
@@ -72,12 +102,12 @@ Do not complete a `Future` more than once when a native callback can fire `onErr
 
 | Operation | Complete implementation |
 | --- | --- |
-| Connect and release | [`MatterApiService.connect` / `releaseContext`](../example/lib/src/matter_api_service.dart#L9-L32) |
-| Read | [`MatterApiService.read`](../example/lib/src/matter_api_service.dart#L74-L118) |
-| Write | [`MatterApiService.write`](../example/lib/src/matter_api_service.dart#L120-L156) |
-| Invoke | [`MatterApiService.invoke`](../example/lib/src/matter_api_service.dart#L34-L72) |
-| Subscribe and cancel | [`MatterApiService.subscribe`](../example/lib/src/matter_api_service.dart#L158-L220) |
-| Fabric table and removal | [`readFabrics` / `removeFabric`](../example/lib/src/matter_api_service.dart#L286-L335) |
-| Device UI flows | [`DevicePage`](../example/lib/src/pages/device_page.dart#L19-L418) |
+| Connect and release | [`MatterApiService.connect` / `releaseContext`](../example/lib/src/matter_api_service.dart) |
+| Read | [`MatterApiService.read`](../example/lib/src/matter_api_service.dart) |
+| Write | [`MatterApiService.write`](../example/lib/src/matter_api_service.dart) |
+| Invoke | [`MatterApiService.invoke`](../example/lib/src/matter_api_service.dart) |
+| Subscribe and cancel | [`MatterApiService.subscribe`](../example/lib/src/matter_api_service.dart) |
+| Fabric table and removal | [`readFabrics` / `removeFabric`](../example/lib/src/matter_api_service.dart) |
+| Device UI flows | [`DevicePage`](../example/lib/src/pages/device_page.dart) |
 
 For the full controller surface, see [Public API](public-api.md). For platform differences, see [Platform support](platform-support.md).

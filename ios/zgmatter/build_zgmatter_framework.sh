@@ -402,6 +402,7 @@ assert_symbol '-[ZGMTRBaseDevice writeAttributeRequests:'
 assert_symbol '-[ZGMTRBaseDevice shutdownSubscription:scopedNodeId:]'
 assert_symbol '-[ZGMTRDeviceController_Concrete getFabricIndex]'
 assert_symbol 'ZGMTRDataValueNSDataDecodableType'
+assert_symbol '-[ZGMTRBaseDevice invokeCommandWithEndpointID:clusterID:commandID:commandFields:timedInvokeTimeout:suppressResponse:queue:completion:]'
 grep -Fq 'onCommissioningStatusUpdate:commissioningStage:error:' "$STRINGS_OUTPUT"
 grep -Fq 'dispatchCommissioningStatusUpdate:stage:error:' "$STRINGS_OUTPUT"
 grep -Fq '_OBJC_CLASS_$_ZGCSRInfo' "$NM_OUTPUT"

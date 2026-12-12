@@ -179,6 +179,7 @@ class FakeOnOffPort extends OnOffPort {
   )?
   handler;
   final List<OnOffCommand> invokedCommands = <OnOffCommand>[];
+  final List<bool> invokedSuppressFlags = <bool>[];
   final StreamController<OnOffState> _updates =
       StreamController<OnOffState>.broadcast();
   int subscribeCount = 0;
@@ -202,8 +203,10 @@ class FakeOnOffPort extends OnOffPort {
     required OperationalConnectionLease connection,
     required OnOffCommand command,
     required Duration timeout,
+    bool suppressResponse = false,
   }) async {
     invokedCommands.add(command);
+    invokedSuppressFlags.add(suppressResponse);
     if (handler != null) {
       return handler!(connection, command, timeout);
     }

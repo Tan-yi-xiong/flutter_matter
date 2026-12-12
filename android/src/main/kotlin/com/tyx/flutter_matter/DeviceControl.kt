@@ -1182,6 +1182,36 @@ internal fun scheduleDeviceControllerShutdownOnEngineDetach(owner: Any) {
     }
 }
 
+internal data class ParsedInvokeRequest(
+    val timedRequestTimeoutMs: Int,
+    val imTimeoutMs: Int,
+    val suppressResponse: Boolean,
+)
+
+internal fun notifyInvokeConnectionFailure(
+    callback: InvokeCallback,
+    error: Exception,
+    suppressResponse: Boolean,
+) {
+    callback.onError(error)
+    if (suppressResponse) {
+        callback.onDone()
+    }
+}
+
+internal fun parseInvokeRequestOptions(jsonObject: JSONObject): ParsedInvokeRequest {
+    val suppressResponse = jsonObject.optBoolean("suppressResponse", false)
+    val timedRequestTimeoutMs = jsonObject.optInt("timedRequestTimeoutMs")
+    require(!suppressResponse || timedRequestTimeoutMs <= 0) {
+        "suppressResponse cannot be combined with timedRequestTimeoutMs > 0"
+    }
+    return ParsedInvokeRequest(
+        timedRequestTimeoutMs = timedRequestTimeoutMs,
+        imTimeoutMs = jsonObject.optInt("imTimeoutMs"),
+        suppressResponse = suppressResponse,
+    )
+}
+
 fun invoke(params: String): String {
     val jsonObject = JSONObject(params)
     val controlId = jsonObject.optNotNull(jsonKeyHandle).toString()
@@ -1189,8 +1219,10 @@ fun invoke(params: String): String {
     val callbackId = jsonObject.optNotNull("callback").toString()
     val nodeId = jsonObject.optNotNull("nodeId").toString().toLong()
     val invokeElement = mapInvokeElement(jsonObject.optJSONObject("invokeElement")!!)
-    val timedRequestTimeoutMs = jsonObject.optInt("timedRequestTimeoutMs")
-    val imTimeoutMs = jsonObject.optInt("imTimeoutMs")
+    val requestOptions = parseInvokeRequestOptions(jsonObject)
+    val timedRequestTimeoutMs = requestOptions.timedRequestTimeoutMs
+    val imTimeoutMs = requestOptions.imTimeoutMs
+    val suppressResponse = requestOptions.suppressResponse
     control.getConnectedDevicePointer(nodeId, object :
         GetConnectedDeviceCallbackJni.GetConnectedDeviceCallback {
             private val cb = object : InvokeCallback {
@@ -1261,12 +1293,13 @@ fun invoke(params: String): String {
                     devicePointer,
                     invokeElement,
                     timedRequestTimeoutMs,
-                    imTimeoutMs
+                    imTimeoutMs,
+                    suppressResponse
                 )
             }
 
             override fun onConnectionFailure(nodeId: Long, error: Exception) {
-                cb.onError(error)
+                notifyInvokeConnectionFailure(cb, error, suppressResponse)
             }
         })
 

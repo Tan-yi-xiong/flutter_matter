@@ -2,11 +2,11 @@ import 'dart:io';
 
 const String usage = '''
 Usage:
-  dart run tool/release.dart validate --tag vX.Y.Z [--pubspec path] [--changelog path]
+  dart run tool/release.dart validate --tag vX.Y.Z [--pubspec path] [--podspec path] [--changelog path]
   dart run tool/release.dart notes --version X.Y.Z [--changelog path]
 
 Commands:
-  validate  Validate a stable SemVer tag, pubspec version, and CHANGELOG section.
+  validate  Validate a stable SemVer tag, pubspec/podspec versions, and CHANGELOG section.
   notes     Print the CHANGELOG section for a stable version.
 ''';
 
@@ -15,6 +15,9 @@ final RegExp _stableVersionPattern =
 final RegExp _stableTagPattern =
     RegExp(r'^v(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)$');
 final RegExp _pubspecVersionLinePattern = RegExp(r'^version:[ \t]*([^# \t]+)');
+final RegExp _podspecVersionLinePattern = RegExp(
+  r'''^[ \t]*s\.version[ \t]*=[ \t]*['"]([^'"]+)['"]''',
+);
 final RegExp _changelogVersionHeadingPattern = RegExp(
   r'^##[ \t]+((?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*))[ \t]*$',
 );
@@ -94,6 +97,32 @@ String parsePubspecVersion(String pubspecContents) {
   return version;
 }
 
+String parsePodspecVersion(String podspecContents) {
+  String? version;
+
+  for (final line in _normalizedLines(podspecContents)) {
+    final match = _podspecVersionLinePattern.firstMatch(line);
+    if (match == null) {
+      continue;
+    }
+
+    if (version != null) {
+      throw const ReleaseToolException(
+        'ios/flutter_matter.podspec defines s.version more than once.',
+      );
+    }
+    version = parseStableReleaseVersion(match.group(1)!);
+  }
+
+  if (version == null) {
+    throw const ReleaseToolException(
+      'ios/flutter_matter.podspec does not define s.version.',
+    );
+  }
+
+  return version;
+}
+
 String extractChangelogSection(String changelogContents, String version) {
   final stableVersion = parseStableReleaseVersion(version);
   final lines = _normalizedLines(changelogContents);
@@ -138,14 +167,21 @@ String extractChangelogSection(String changelogContents, String version) {
 ReleaseMetadata validateReleaseMetadata({
   required String tag,
   required String pubspecContents,
+  required String podspecContents,
   required String changelogContents,
 }) {
   final version = parseStableReleaseTag(tag);
   final pubspecVersion = parsePubspecVersion(pubspecContents);
+  final podspecVersion = parsePodspecVersion(podspecContents);
 
   if (version != pubspecVersion) {
     throw ReleaseToolException(
       'Release tag $tag does not match pubspec version $pubspecVersion.',
+    );
+  }
+  if (version != podspecVersion) {
+    throw ReleaseToolException(
+      'Release tag $tag does not match ios/flutter_matter.podspec version $podspecVersion.',
     );
   }
 
@@ -156,6 +192,7 @@ ReleaseMetadata validateReleaseMetadata({
 String runReleaseTool(
   List<String> arguments, {
   String defaultPubspecPath = 'pubspec.yaml',
+  String defaultPodspecPath = 'ios/flutter_matter.podspec',
   String defaultChangelogPath = 'CHANGELOG.md',
 }) {
   if (arguments.isEmpty) {
@@ -176,14 +213,16 @@ String runReleaseTool(
     case 'validate':
       final options = _parseOptions(
         commandArguments,
-        allowed: const {'--tag', '--pubspec', '--changelog'},
+        allowed: const {'--tag', '--pubspec', '--podspec', '--changelog'},
       );
       final tag = _requiredOption(options, '--tag');
       final pubspecPath = options['--pubspec'] ?? defaultPubspecPath;
+      final podspecPath = options['--podspec'] ?? defaultPodspecPath;
       final changelogPath = options['--changelog'] ?? defaultChangelogPath;
       final metadata = validateReleaseMetadata(
         tag: tag,
         pubspecContents: _readRequiredFile(pubspecPath, 'pubspec'),
+        podspecContents: _readRequiredFile(podspecPath, 'podspec'),
         changelogContents: _readRequiredFile(changelogPath, 'CHANGELOG'),
       );
       return 'Validated ${metadata.tag}: ${metadata.archiveName} is ready.';

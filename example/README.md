@@ -6,19 +6,19 @@ This app exercises the public `flutter_matter` APIs through interactive feature 
 
 | Feature | Source location |
 | --- | --- |
-| Persistent fabric identity and controller parameters | [`MatterIdentity`](lib/src/identity.dart#L13-L41), [`MatterIdentityRepository.loadOrCreate`](lib/src/identity.dart#L48-L67) |
-| SDK-managed Wi-Fi commissioning | [`MatterCommissioningService.commission`](lib/src/commissioning_service.dart#L26-L93) |
-| Cancel an in-progress commissioning attempt | [`cancelCommissioning`](lib/src/commissioning_service.dart#L16-L24) |
-| Direct-address commissioning | [`commissionWithAddress`](lib/src/commissioning_service.dart#L95-L143) |
-| Google Home dual-fabric commissioning | [`commissionGoogleDualFabric`](lib/src/commissioning_service.dart#L145-L197) |
-| Commissioning callbacks, NOC issuance, and attestation | [`_CommissioningDelegate`](lib/src/commissioning_service.dart#L208-L341) |
-| Android custom BLE/GATT transport | [`AndroidBleTransport`](lib/src/android_ble_transport.dart#L8-L225) |
-| Connection, read, write, invoke, and subscribe | [`MatterApiService`](lib/src/matter_api_service.dart#L8-L220) |
-| Fabric Table read and removal | [`readFabrics` / `removeFabric`](lib/src/matter_api_service.dart#L286-L335) |
-| Commissioning UI flow | [`CommissioningPage._startCommissioning`](lib/src/pages/commissioning_page.dart#L130-L169) |
-| Device control UI flow | [`DevicePage`](lib/src/pages/device_page.dart#L19-L418) |
-| Generic Interaction Model console | [`ApiConsolePage`](lib/src/pages/api_console_page.dart#L22-L286) |
-| Android direct-address and NSD tools | [`AdvancedPage`](lib/src/pages/advanced_page.dart#L10-L262) |
+| Persistent fabric identity and controller parameters | [`MatterIdentity`](lib/src/identity.dart), [`MatterIdentityRepository.loadOrCreate`](lib/src/identity.dart) |
+| SDK-managed Wi-Fi commissioning | [`MatterCommissioningService.commission`](lib/src/commissioning_service.dart) |
+| Cancel an in-progress commissioning attempt | [`cancelCommissioning`](lib/src/commissioning_service.dart) |
+| Direct-address commissioning | [`commissionWithAddress`](lib/src/commissioning_service.dart) |
+| Google Home dual-fabric commissioning | [`commissionGoogleDualFabric`](lib/src/commissioning_service.dart) |
+| Commissioning callbacks, NOC issuance, and attestation | [`_CommissioningDelegate`](lib/src/commissioning_service.dart) |
+| Android custom BLE/GATT transport | [`AndroidBleTransport`](lib/src/android_ble_transport.dart) |
+| Connection, read, write, normal/suppressed invoke, and subscribe | [`MatterApiService`](lib/src/matter_api_service.dart); the On/Off panel exposes **Toggle (no response)** |
+| Fabric Table read and removal | [`readFabrics` / `removeFabric`](lib/src/matter_api_service.dart) |
+| Commissioning UI flow | [`CommissioningPage._startCommissioning`](lib/src/pages/commissioning_page.dart) |
+| Device control UI flow | [`DevicePage`](lib/src/pages/device_page.dart) |
+| Generic Interaction Model console | [`ApiConsolePage`](lib/src/pages/api_console_page.dart) |
+| Android direct-address and NSD tools | [`AdvancedPage`](lib/src/pages/advanced_page.dart) |
 
 These links identify the complete implementation. The user guide pages keep only minimal snippets and link back here instead of duplicating the code.
 

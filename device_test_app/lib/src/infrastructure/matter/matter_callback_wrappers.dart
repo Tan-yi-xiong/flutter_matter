@@ -201,6 +201,13 @@ class MatterConnectedDeviceCollector implements ConnectedDeviceCallback {
 }
 
 class MatterInvokeCollector implements InvokeCallback {
+  MatterInvokeCollector({this.suppressResponse = false});
+
+  /// When true, [onDone] completes with a synthetic success because the peer
+  /// will not send a response. This only proves the local send finished; the
+  /// caller must verify the peer effect separately.
+  final bool suppressResponse;
+
   final Completer<MatterInvokeResult> _completion =
       Completer<MatterInvokeResult>();
 
@@ -208,7 +215,7 @@ class MatterInvokeCollector implements InvokeCallback {
     return withMatterTimeout<MatterInvokeResult>(
       future: _completion.future,
       timeout: timeout,
-      operation: 'Wait for invoke response',
+      operation: 'Wait for invoke completion',
     );
   }
 
@@ -243,6 +250,10 @@ class MatterInvokeCollector implements InvokeCallback {
   @override
   void onDone() {
     if (!_completion.isCompleted) {
+      if (suppressResponse) {
+        _completion.complete(MatterInvokeResult(successCode: 0));
+        return;
+      }
       _completion.completeError(
         MatterException(
           MatterFailureCode.invokeFailed,

@@ -55,6 +55,7 @@ abstract interface class MatterControllerPort {
     Object? connectContext,
     int timedRequestTimeoutMs = 0,
     int imTimeoutMs = 0,
+    bool suppressResponse = false,
   });
 
   Future<void> read(
@@ -229,6 +230,7 @@ class FlutterMatterControllerPort implements MatterControllerPort {
     Object? connectContext,
     int timedRequestTimeoutMs = 0,
     int imTimeoutMs = 0,
+    bool suppressResponse = false,
   }) {
     return _controller.invoke(
       callback,
@@ -237,6 +239,7 @@ class FlutterMatterControllerPort implements MatterControllerPort {
       connectContext: connectContext,
       timedRequestTimeoutMs: timedRequestTimeoutMs,
       imTimeoutMs: imTimeoutMs,
+      suppressResponse: suppressResponse,
     );
   }
 

@@ -249,6 +249,62 @@ void main() {
     });
 
     test(
+      'suppressed OnOff invoke passes through an explicit zero timed timeout',
+      () async {
+        final fixture = _TestFixture();
+        addTearDown(fixture.service.close);
+
+        final result = await fixture.service.invokeOnOff(
+          const MatterOnOffRequest(
+            nodeId: 42,
+            command: MatterOnOffCommand.toggle,
+            // A suppressed request must explicitly use a zero timed-request
+            // timeout; the service guard rejects any other value.
+            timedRequestTimeoutMs: 0,
+            suppressResponse: true,
+          ),
+        );
+
+        expect(result.isSuccess, isTrue);
+        expect(fixture.controller.lastInvokeSuppressResponse, isTrue);
+        expect(fixture.controller.lastInvokeTimedRequestTimeoutMs, 0);
+      },
+    );
+
+    test('suppressed OnOff invoke rejects a timed request', () async {
+      final fixture = _TestFixture();
+      addTearDown(fixture.service.close);
+
+      await expectLater(
+        fixture.service.invokeOnOff(
+          const MatterOnOffRequest(
+            nodeId: 42,
+            command: MatterOnOffCommand.toggle,
+            timedRequestTimeoutMs: 5000,
+            suppressResponse: true,
+          ),
+        ),
+        throwsArgumentError,
+      );
+    });
+
+    test('unsuppressed OnOff invoke keeps its timed timeout', () async {
+      final fixture = _TestFixture();
+      addTearDown(fixture.service.close);
+
+      await fixture.service.invokeOnOff(
+        const MatterOnOffRequest(
+          nodeId: 42,
+          command: MatterOnOffCommand.on,
+          timedRequestTimeoutMs: 1234,
+        ),
+      );
+
+      expect(fixture.controller.lastInvokeSuppressResponse, isFalse);
+      expect(fixture.controller.lastInvokeTimedRequestTimeoutMs, 1234);
+    });
+
+    test(
       'readNodeLabel decodes the reported Basic Information value',
       () async {
         final fixture = _TestFixture();
@@ -455,6 +511,8 @@ class _FakeMatterControllerPort implements MatterControllerPort {
   Completer<void>? nocChainGenerationCreated;
   InvokeElement? lastInvokeElement;
   InvokeCallback? lastInvokeCallback;
+  bool lastInvokeSuppressResponse = false;
+  int lastInvokeTimedRequestTimeoutMs = 0;
   ChipAttributePath? lastReadPath;
   NodeState? readState;
   List<AttributeWriteRequest> lastWriteAttributes = [];
@@ -575,9 +633,17 @@ class _FakeMatterControllerPort implements MatterControllerPort {
     Object? connectContext,
     int timedRequestTimeoutMs = 0,
     int imTimeoutMs = 0,
+    bool suppressResponse = false,
   }) async {
     lastInvokeElement = invokeElement;
     lastInvokeCallback = callback;
+    lastInvokeSuppressResponse = suppressResponse;
+    lastInvokeTimedRequestTimeoutMs = timedRequestTimeoutMs;
+    if (suppressResponse) {
+      // The real SDK reports a suppressed send only through onDone.
+      scheduleMicrotask(() => callback.onDone());
+      return;
+    }
     scheduleMicrotask(() {
       callback.onResponse(
         InvokeElement.create(

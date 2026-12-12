@@ -89,7 +89,7 @@ A failed or interrupted Run can leave a fabric behind. **Remove fabric** has no 
 | `build_install` | P0 | Build installs and launches |
 | `commissioning` | P0 | PASE commissioning succeeds through SDK-managed discovery |
 | `operational_connect` | P0 | CASE connection returns a connect context |
-| `onoff_invoke` | P0 | Off, On, and Toggle succeed and change state |
+| `onoff_invoke` | P0 | Off, On, Toggle, and one suppressed Toggle succeed and change state |
 | `onoff_subscription` | P0 | A command-triggered state change reaches an active subscription |
 | `node_label_read_write` | P0 | NodeLabel write/read round trip succeeds |
 | `app_restart` | P1 | Releases the CASE session, closes and rebuilds the controller runtime from persisted credentials, and reconnects without recommissioning |

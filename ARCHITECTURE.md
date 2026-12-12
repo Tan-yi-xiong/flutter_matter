@@ -85,7 +85,11 @@ iOS runs plugin work on the serial `Matter Thread queue`. Callback bridges dispa
 
 ## Native boundaries
 
-The Android entry point is `FlutterMatterPlugin`. It routes requests by URI host to controller, BLE, onboarding, and NSD handlers. Matter behavior comes from the prefixed Android artifact `com.github.Tan-yi-xiong:flutter_matter_android_prefixed:1.0.6`.
+The Android entry point is `FlutterMatterPlugin`. It routes requests by URI host to controller, BLE, onboarding, and NSD handlers. Matter behavior comes from the prefixed Android artifact `com.github.Tan-yi-xiong:flutter_matter_android_prefixed:1.0.7`.
+
+The Android artifact exposes a JNI `invokeWithSuppressResponse` entry point. `DeviceControl` parses the `suppressResponse` option, rejects combining it with a timed invoke, and routes the request to that entry. The callback bridge guarantees a terminal `InvokeCallback.onDone` exactly once: a suppressed invoke delivers only `onDone` after the send succeeds, and a local dispatch failure delivers `onError` followed by `onDone` through an idempotent done-delivered state.
+
+On iOS, `DeviceControlHandle` reaches the same capability through `-[ZGMTRBaseDevice invokeCommandWithEndpointID:clusterID:commandID:commandFields:timedInvokeTimeout:suppressResponse:queue:completion:]`, which the vendored framework provides via patch `009`. A suppressed invoke reports any error through `completion`, then always emits `onDone`; a framework lacking the selector fails the channel call with an explicit error instead of falling back.
 
 The iOS entry point is the Objective-C `FlutterMatterPlugin`, backed by the vendored `ZGMatter.framework`. It routes controller, BLE, and onboarding hosts. NSD is not implemented on iOS. `ZGMTRInitializeControllerFactory()` starts the process-wide factory during plugin registration without creating a hidden default controller. Controller handles remain independent, allowing the iOS native layer to host more than one controller.
 

@@ -12,10 +12,10 @@ Use [Getting started](getting-started.md) for host-app setup, [Commissioning](co
 | Dart SDK | `>=3.3.3 <4.0.0` in `pubspec.yaml` |
 | Flutter SDK constraint | `>=3.3.0` in `pubspec.yaml` |
 | Validated Flutter version | 3.41.0 |
-| Android plugin | `minSdk 21`, `compileSdk 34`, JDK 17, Kotlin 1.7.10, Matter 1.6.1 artifact `1.0.6` |
+| Android plugin | `minSdk 21`, `compileSdk 34`, JDK 17, Kotlin 1.7.10, Matter 1.6.1 artifact `com.github.Tan-yi-xiong:flutter_matter_android_prefixed:1.0.7`; suppressed-invoke native support verified for `arm64-v8a` only |
 | Example Android build | `minSdk 29`, `compileSdk 36`, Kotlin 2.4.0, Gradle 8.7, AGP 8.6.0 |
 | Device-test app Android | `minSdk 24`, `compileSdk 36`, arm64 |
-| iOS | 16.1 or later for the plugin and example |
+| iOS | 16.1 or later for the plugin and example; vendored `ZGMatter.framework` rebuilt with `ios/zgmatter/patches/009-suppress-response.patch` |
 | iOS build host | macOS with Xcode 16.4 or later and CocoaPods 1.17 |
 | iOS architecture | Physical iPhoneOS arm64 only |
 | iOS simulator | Not supported |
@@ -46,6 +46,7 @@ The vendored framework is generated from a pinned official `connectedhomeip` com
 
 | Feature | Android | iOS |
 | --- | --- | --- |
+| Ordinary `invoke` with `suppressResponse: true` | Yes (`arm64-v8a`) | Yes |
 | Controller lifecycle and CASE connections | Yes | Yes |
 | BLE and on-network commissioning | Yes | Yes |
 | Wi-Fi credentials, including open Wi-Fi | Yes | Yes |
@@ -58,6 +59,8 @@ The vendored framework is generated from a pinned official `connectedhomeip` com
 | Custom GATT platform delegate | Yes | Callback surface only |
 
 `pairDevice` requires an onboarding payload on iOS. The Dart layer rejects an iOS call that supplies only a setup PIN.
+
+Suppressed invokes are supported on both controller platforms. The Android capability ships in the pinned prefixed artifact above; its suppressed-invoke JNI symbol is confirmed only in the `arm64-v8a` library, so this page does not claim the capability for `armeabi-v7a` until a verification artifact exists. The iOS capability ships in the rebuilt vendored framework through patch `009`, and the plugin fails the channel call with a clear error when a framework without the selector is used. See [ADR 0007](adr/0007-suppress-response-and-native-artifact-contract.md) for the artifact and callback contract.
 
 ## Verification boundary
 

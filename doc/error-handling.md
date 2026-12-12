@@ -61,6 +61,28 @@ existing callback methods. A request rejection is different from an asynchronous
 callback error, so only the callback registered for that rejected request is
 removed.
 
+### Terminal invoke callback contract
+
+Suppressed invokes (`suppressResponse: true`) and ordinary invokes share one
+terminal callback contract on both platforms:
+
+- The Android managed-callback layer deduplicates `onDone` through its tracking
+  callback state, and the iOS suppressed completion helper emits `onError` at
+  most once followed by exactly one `onDone`. Callers receive at most one
+  terminal `onDone` per invoke and must not expect `onResponse` for a
+  suppressed invoke.
+- A successful suppressed send delivers only `onDone`. Completion means the
+  local send path finished; it does not prove that the peer received, accepted,
+  or executed the command and does not wait for peer execution or an MRP
+  acknowledgment.
+- A local request failure delivers `onError` followed by `onDone`, so a
+  callback adapter must keep completing its `Future` after `onError`.
+- `suppressResponse` combined with `timedRequestTimeoutMs > 0` is rejected
+  before native dispatch: the Dart API throws `ArgumentError`, and the Android
+  and iOS bridges return structured channel errors. The Dart rejection occurs
+  before callback registration and native dispatch, so no callback is left
+  pending.
+
 The manager invalidates the Dart handle before issuing native deletion. This
 means an in-flight request that completes after a fabric switch is rejected by
 the post-request closed-handle check and cannot be mistaken for a result from the

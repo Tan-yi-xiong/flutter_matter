@@ -95,8 +95,31 @@ class OnOffInvokeCase implements DeviceTestCase {
         execution.lastOnOffState = toggleResult.currentState;
       });
 
+      // The suppressed Toggle exercises the fire-and-forget path. Its onDone
+      // only proves the local send; the peer effect must be confirmed by a
+      // follow-up state read.
+      final suppressedTarget = toggleResult.currentState.toggled;
+      final suppressedResult = await context.ports.onOff.invoke(
+        connection: connection,
+        command: OnOffCommand.toggle,
+        timeout: timeout,
+        suppressResponse: true,
+      );
+      if (!suppressedResult.changed ||
+          suppressedResult.currentState != suppressedTarget) {
+        return TestCaseOutcome.failed(
+          'The suppressed Toggle did not leave the commissionee at '
+          '${suppressedTarget.wireName}.',
+        );
+      }
+      await context.updateExecution((execution) {
+        execution.lastOnOffState = suppressedResult.currentState;
+      });
+
       return const TestCaseOutcome.passed(
-        notes: 'Off, On, and Toggle changed the commissionee state.',
+        notes:
+            'Off, On, Toggle, and a suppressed Toggle changed the '
+            'commissionee state.',
       );
     } on OnOffException catch (error) {
       return TestCaseOutcome.failed(

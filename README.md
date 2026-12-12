@@ -29,6 +29,7 @@ Follow [Getting started](https://github.com/Tan-yi-xiong/flutter_matter/blob/mai
 - BLE and on-network commissioning, including open Wi-Fi and Thread credentials.
 - Controller lifecycle, CASE connection ownership, and ICD registration callbacks.
 - Attribute and event reads, writes, commands, subscriptions, and wildcard paths.
+- Fire-and-forget commands through `invoke(suppressResponse: true)` on Android and iOS; a successful callback confirms the local send, not peer delivery.
 - Fabric management through OperationalCredentials `read` and `invoke`.
 - Optional custom GATT transport on Android, plus DNS-SD helpers on Android.
 - TLV primitives and Basic Information/Descriptor cluster helpers.

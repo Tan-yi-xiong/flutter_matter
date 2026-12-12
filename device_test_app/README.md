@@ -8,7 +8,7 @@ Every Run uses a Matter commissionee. The app passes the raw onboarding payload 
 
 | Agent profile | Contents | Role |
 | --- | --- | --- |
-| `quick` | Build/install, commissioning, operational connection, OnOff invoke | Developer iteration |
+| `quick` | Build/install, commissioning, operational connection, OnOff invoke (including a suppressed Toggle) | Developer iteration |
 | `full` | All 7 fixed tests | Formal PR and release evidence |
 
 The on-device UI always starts `full`; it has no profile selector. `quick` remains available through the Agent bridge for iteration only. Only a completed `full` Run produces formal evidence. See [Device Test Report Contract](../doc/device-test-report.md) for the fixed IDs, timeouts, schema v5 fields, and result rules.

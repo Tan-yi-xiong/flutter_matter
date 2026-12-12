@@ -43,7 +43,7 @@ Do not include commissionee model, firmware, external state-change method, user-
 | P0 | `commissioning` | PASE completes through SDK-managed discovery with `errorCode == 0` within 120 seconds |
 | P0 | `operational_connect` | CASE returns a valid connect context within 30 seconds |
 | P1 | `app_restart` | Active connections and subscriptions are released, the controller runtime is closed and rebuilt from persisted credentials, and CASE reconnects without recommissioning |
-| P0 | `onoff_invoke` | Off, On, and Toggle succeed within 10 seconds and change state |
+| P0 | `onoff_invoke` | Off, On, Toggle, and one suppressed Toggle succeed within 10 seconds and change state |
 | P0 | `onoff_subscription` | Initial state and a command-triggered update arrive within 15 seconds |
 | P0 | `node_label_read_write` | A written NodeLabel is read back unchanged |
 
@@ -51,6 +51,7 @@ All 7 IDs must appear exactly once in `tests`. Priority is derived from the ID a
 
 ## Run rules
 
+- A suppressed `onoff_invoke` Toggle reports success only after a follow-up state read confirms the peer state change; its `onDone` callback alone proves only the local send.
 - The app does not scan for BLE or mDNS commissionees itself.
 - The app delegates discovery and commissioning to the Matter SDK.
 - No commissioning-transport field is reported.

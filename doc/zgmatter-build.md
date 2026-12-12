@@ -27,10 +27,11 @@ ios/zgmatter/
 └── patches/
 ```
 
-The eight patches preserve the ZG feature contract that is not available through
+The nine patches preserve the ZG feature contract that is not available through
 the official public Objective-C API: subscription ID delivery, pre-encoded
 batch attribute writes, subscription shutdown, raw TLV data, fabric index,
-commissioning-stage forwarding, pre-encoded command-field TLV support, and
+commissioning-stage forwarding, pre-encoded command-field TLV support, the
+suppressed-invoke command sender (`009-suppress-response.patch`), and
 renaming the Darwin BLE helper from `MTRBleConnection` to
 `ZGMTRBleConnection`.
 
@@ -115,6 +116,11 @@ ios/zgmatter/build_zgmatter_framework.sh \
   --connectedhomeip-dir /absolute/path/to/connectedhomeip \
   --bootstrap-deps
 ```
+
+The build script asserts the presence of
+`-[ZGMTRBaseDevice invokeCommandWithEndpointID:clusterID:commandID:commandFields:timedInvokeTimeout:suppressResponse:queue:completion:]`
+as part of its symbol/header evidence; a framework build that drops the
+suppressed-invoke entry point fails validation.
 
 The build writes `build-info.txt`, `xcodebuild.log`, symbol/header evidence,
 and `framework-audit.json` to the output directory. It removes linker-only

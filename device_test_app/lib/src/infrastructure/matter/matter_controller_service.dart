@@ -267,6 +267,7 @@ class MatterControllerService {
       clusterId: matterOnOffClusterId,
       commandId: commandId,
       tlv: emptyStructureTlv(),
+      suppressResponse: request.suppressResponse,
     );
   }
 
@@ -279,9 +280,17 @@ class MatterControllerService {
     required int clusterId,
     required int commandId,
     required Uint8List tlv,
+    bool suppressResponse = false,
   }) async {
+    if (suppressResponse && timedRequestTimeoutMs > 0) {
+      throw ArgumentError.value(
+        timedRequestTimeoutMs,
+        'timedRequestTimeoutMs',
+        'Cannot combine suppressResponse with a timed invoke',
+      );
+    }
     final controller = await _requireInitializedController();
-    final collector = MatterInvokeCollector();
+    final collector = MatterInvokeCollector(suppressResponse: suppressResponse);
     try {
       await withMatterTimeout<void>(
         future: controller.invoke(
@@ -291,6 +300,7 @@ class MatterControllerService {
           connectContext: connection?.context,
           timedRequestTimeoutMs: timedRequestTimeoutMs,
           imTimeoutMs: imTimeoutMs,
+          suppressResponse: suppressResponse,
         ),
         timeout: _config.operationTimeout,
         operation: 'Send Matter invoke',
@@ -512,6 +522,7 @@ class MatterControllerService {
       clusterId: matterOperationalCredentialsClusterId,
       commandId: matterRemoveFabricCommandId,
       tlv: removeFabricCommandTlv(fabricIndex),
+      suppressResponse: false,
     );
   }
 

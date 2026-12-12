@@ -343,6 +343,36 @@ void main() {
       expect(controller.invokeRequests.single.nodeId, 42);
     });
 
+    test('suppresses the response and forces a zero timed timeout', () async {
+      final identity = await _identity(adapter);
+      final lease = await adapter.connect(
+        identity: identity,
+        nodeId: 42,
+        timeout: const Duration(seconds: 2),
+      );
+      final controller = runtimeProvider.controllerFor(
+        ControllerIdentityPurpose.main,
+      );
+      final states = <bool>[true, false, false];
+      controller.readHandler = (request) async {
+        return matterBoolValue(request, states.removeAt(0));
+      };
+
+      final result = await adapter.invoke(
+        connection: lease,
+        command: OnOffCommand.toggle,
+        timeout: const Duration(seconds: 2),
+        suppressResponse: true,
+      );
+
+      expect(result.previousState, OnOffState.on);
+      expect(result.currentState, OnOffState.off);
+      expect(result.changed, isTrue);
+      final request = controller.invokeRequests.single;
+      expect(request.suppressResponse, isTrue);
+      expect(request.timedRequestTimeoutMs, 0);
+    });
+
     test(
       'exposes subscription initial state, updates, and cancellation',
       () async {

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:developer' as dev;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_matter/flutter_matter.dart';
@@ -150,11 +151,53 @@ class _DevicePageState extends State<DevicePage> {
     int command,
     String label,
   ) async {
+    final result = await _sendOnOff(
+      controller,
+      command,
+      suppressResponse: false,
+    );
+    if (result == null) {
+      return OperationResult.failure('$label returned no response.');
+    }
+    return OperationResult(
+      success: result.successCode == 0,
+      summary: result.successCode == 0
+          ? '$label command accepted.'
+          : '$label returned status ${result.successCode}.',
+      detail: 'Cluster 0x0006 • Command ${formatId(command)}',
+    );
+  }
+
+  Future<OperationResult> _invokeOnOffSuppressed(
+    ChipDeviceController controller,
+    int command,
+    String label,
+  ) async {
+    dev.log(
+      'invoke Toggle suppressResponse=true cluster=0x0006 command=$command',
+      name: 'Example.DevicePage',
+    );
+    await _sendOnOff(controller, command, suppressResponse: true);
+    return OperationResult(
+      success: true,
+      summary: '$label command send completed without a response.',
+      detail: [
+        'Cluster 0x0006 • Command ${formatId(command)}',
+        'Completion does not prove peer delivery or execution.',
+      ].join('\n'),
+    );
+  }
+
+  Future<InvokeReply?> _sendOnOff(
+    ChipDeviceController controller,
+    int command, {
+    required bool suppressResponse,
+  }) async {
     final session = ExampleScope.of(context);
     final writer = TlvWriter()
       ..startStructure(AnonymousTag.instance)
       ..endStructure();
-    final reply = await session.api.invoke(
+    return session.api.invoke(
       controller: controller,
       nodeId: session.activeDevice!.nodeId,
       context: session.connectionContext,
@@ -165,13 +208,7 @@ class _DevicePageState extends State<DevicePage> {
         writer.getEncoded(),
         null,
       ),
-    );
-    return OperationResult(
-      success: reply.successCode == 0,
-      summary: reply.successCode == 0
-          ? '$label command accepted.'
-          : '$label returned status ${reply.successCode}.',
-      detail: 'Cluster 0x0006 • Command ${formatId(command)}',
+      suppressResponse: suppressResponse,
     );
   }
 
@@ -596,6 +633,25 @@ class _DevicePageState extends State<DevicePage> {
                             : null,
                         child: const Text('Toggle'),
                       ),
+                      SizedBox(
+                        width: 220,
+                        child: FilledButton.tonalIcon(
+                          onPressed: enabled
+                              ? () => _run(
+                                  'onoffSuppress',
+                                  'invoke Toggle (suppressResponse)',
+                                  'Send Toggle without response',
+                                  (controller) => _invokeOnOffSuppressed(
+                                    controller,
+                                    2,
+                                    'Toggle',
+                                  ),
+                                )
+                              : null,
+                          icon: const Icon(Icons.bolt_outlined),
+                          label: const Text('Toggle (no response)'),
+                        ),
+                      ),
                       OutlinedButton.icon(
                         onPressed: enabled
                             ? () => _run(
@@ -622,6 +678,10 @@ class _DevicePageState extends State<DevicePage> {
                   ),
                   const SizedBox(height: 12),
                   OperationResultCard(result: _results['onoff']),
+                  if (_results['onoffSuppress'] != null) ...[
+                    const SizedBox(height: 10),
+                    OperationResultCard(result: _results['onoffSuppress']),
+                  ],
                 ],
               ),
               const SizedBox(height: 14),

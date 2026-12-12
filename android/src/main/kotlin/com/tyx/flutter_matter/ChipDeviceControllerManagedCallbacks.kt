@@ -51,15 +51,44 @@ private class ManagedCallbackReflection(
     val invokeDeleteCallback: Method,
     val reportDeleteCallback: Method,
     val writeDeleteCallback: Method,
-)
+) {
+    // Optional by design: an artifact without this method still keeps read/write/subscribe reflection alive.
+    fun invokeWithSuppressResponseOrNull(): Method? = optionalReflectionMethod(
+        ChipInteractionClient::class.java,
+        "invokeWithSuppressResponse",
+        Long::class.javaPrimitiveType,
+        Long::class.javaPrimitiveType,
+        Long::class.javaPrimitiveType,
+        InvokeElement::class.java,
+        Int::class.javaPrimitiveType,
+        Int::class.javaPrimitiveType,
+        Boolean::class.javaPrimitiveType,
+    )
+}
 
-/**
- * Resolves a value once and remembers a permanent reflection failure.
- *
- * The failure callback is intentionally invoked only once. A missing SDK
- * reflection surface therefore falls back to the original SDK method for the
- * lifetime of the process rather than retrying on every request.
- */
+/** Reflective contracts shared by production and unit tests. */
+internal interface ManagedInvokeReflection {
+    val invoke: Method
+    fun invokeWithSuppressResponseOrNull(): Method?
+}
+
+/** Resolves the explicit suppress route without ever falling back to the ordinary invoke. */
+internal fun suppressInvokeMethod(optionalMethod: Method?): Method =
+    optionalMethod ?: throw IllegalStateException(
+        "suppressResponse is not supported by this native artifact"
+    )
+
+/** Records one terminal onDone after a successful send or a local dispatch failure. */
+internal inline fun runWithTerminalDone(block: () -> Unit, onDone: () -> Unit) {
+    try {
+        block()
+        onDone()
+    } catch (error: Throwable) {
+        onDone()
+        throw error
+    }
+}
+
 internal class ReflectionCacheProvider<T : Any>(
     private val resolve: () -> T?,
     private val onFailure: (Throwable) -> Unit,
@@ -83,6 +112,13 @@ internal class ReflectionCacheProvider<T : Any>(
         }
     }
 }
+
+/**
+ * A raw reflective invocation failure proves native dispatch happened; a
+ * linkage or setup failure does not. Callers using this predicate must invoke
+ * through [Method.invoke] without unwrapping the InvocationTargetException.
+ */
+internal fun isObservedDispatchFailure(error: Throwable): Boolean = error is InvocationTargetException
 
 private val managedCallbackReflection = ReflectionCacheProvider(
     resolve = ::resolveManagedCallbackReflection,
@@ -154,6 +190,7 @@ internal class ManagedCallbackState {
     private var nativeErrorObserved = false
     private var nativeDoneObserved = false
     private var clearClaimed = false
+    private var doneDelivered = false
 
     fun beginNativeCall() {
         synchronized(lock) {
@@ -172,11 +209,16 @@ internal class ManagedCallbackState {
         }
     }
 
-    fun recordDone() {
+    fun recordDone(): Boolean {
         synchronized(lock) {
             if (nativeCallActive) {
                 nativeDoneObserved = true
             }
+            if (doneDelivered) {
+                return false
+            }
+            doneDelivered = true
+            return true
         }
     }
 
@@ -293,8 +335,9 @@ private class TrackingInvokeCallback(
     }
 
     override fun onDone() {
-        state.recordDone()
-        delegate.onDone()
+        if (state.recordDone()) {
+            delegate.onDone()
+        }
     }
 }
 
@@ -445,6 +488,31 @@ private fun Field.clearCallbackHandle(wrapper: Any): Boolean {
     return getLong(wrapper) == 0L
 }
 
+/** Optional method lookup for compatibility with older native artifacts. */
+internal fun optionalReflectionMethod(
+    owner: Class<*>,
+    name: String,
+    vararg parameterTypes: Class<*>?,
+): Method? {
+    return try {
+        owner.getDeclaredMethod(name, *parameterTypes).apply { isAccessible = true }
+    } catch (_: NoSuchMethodException) {
+        null
+    }
+}
+
+internal fun invokeStaticJni(method: Method, vararg args: Any?): Any? {
+    try {
+        return method.invoke(null, *args)
+    } catch (error: InvocationTargetException) {
+        throw error.targetException
+    }
+}
+
+// Keep the reflective wrapper intact here: the existing read/write/subscribe/
+// invoke fallback paths use InvocationTargetException to distinguish native
+// dispatch failures from setup failures. The suppress path opts into the
+// unwrapping helper explicitly.
 private fun Method.invokeStatic(vararg args: Any?): Any? = invoke(null, *args)
 
 private fun Method.invokeInstance(target: Any, vararg args: Any?): Any? = invoke(target, *args)
@@ -526,6 +594,109 @@ internal fun ChipDeviceController.invokeWithManagedCallback(
     invokeElement: InvokeElement,
     timedRequestTimeoutMs: Int,
     imTimeoutMs: Int,
+    suppressResponse: Boolean,
+) {
+    require(!suppressResponse || timedRequestTimeoutMs <= 0) {
+        "suppressResponse cannot be combined with timedRequestTimeoutMs > 0"
+    }
+    val state = ManagedCallbackState()
+    val trackingCallback = TrackingInvokeCallback(callback, state)
+
+    if (!suppressResponse) {
+        // Keep the original old-invoke/fallback path; never probe the optional method here.
+        invokeWithManagedCallback(
+            callback = callback,
+            devicePtr = devicePtr,
+            invokeElement = invokeElement,
+            timedRequestTimeoutMs = timedRequestTimeoutMs,
+            imTimeoutMs = imTimeoutMs,
+        )
+        return
+    }
+
+    val reflection = managedCallbackReflection.getOrNull()
+    val invokeMethod = try {
+        suppressInvokeMethod(reflection?.invokeWithSuppressResponseOrNull())
+    } catch (error: Throwable) {
+        error.recordErrorAndDoneAndThrow(trackingCallback)
+    }
+    val resolvedReflection = reflection ?: throw IllegalStateException(
+        "Managed invoke callback reflection is unavailable; suppressResponse cannot be dispatched"
+    )
+
+    val controllerPtr = try {
+        resolvedReflection.controllerPtr(this)
+    } catch (error: Throwable) {
+        Throwable("Managed invoke setup failed before dispatch", error)
+            .recordErrorAndDoneAndThrow(trackingCallback)
+    }
+    val wrapper = try {
+        InvokeCallbackJni(trackingCallback)
+    } catch (error: Throwable) {
+        Throwable("Managed invoke setup failed before dispatch", error)
+            .recordErrorAndDoneAndThrow(trackingCallback)
+    }
+    ManagedCallbackReferenceRegistry.retain(wrapper)
+    var callbackHandle: Long? = null
+    var dispatchAttempted = false
+
+    try {
+        val createdHandle = resolvedReflection.invokeHandle(wrapper)
+        callbackHandle = createdHandle
+        require(createdHandle != 0L) { "Invoke callbackHandle was not created" }
+        val lease = ManagedCallbackLease(
+            state = state,
+            wrapper = wrapper,
+            callbackHandle = createdHandle,
+            clearHandle = { resolvedReflection.clearInvokeHandle(wrapper) },
+            quarantine = ManagedCallbackQuarantine::retain,
+        )
+        runWithTerminalDone(
+            block = {
+                dispatchAttempted = true
+                lease.runNativeCall {
+                    invokeStaticJni(
+                        invokeMethod,
+                        controllerPtr,
+                        createdHandle,
+                        devicePtr,
+                        invokeElement,
+                        timedRequestTimeoutMs,
+                        imTimeoutMs,
+                        true,
+                    )
+                }
+            },
+            onDone = { trackingCallback.onDone() },
+        )
+    } catch (error: Throwable) {
+        if (!dispatchAttempted) {
+            try {
+                error.notifyErrorAndDone(trackingCallback)
+            } finally {
+                callbackHandle?.let { failedHandle ->
+                    abortPreDispatchCallback(
+                        wrapper = wrapper,
+                        callbackHandle = failedHandle,
+                        deleteCallback = { handle -> resolvedReflection.invokeDeleteCallback.invokeInstance(wrapper, handle) },
+                        clearHandle = { resolvedReflection.clearInvokeHandle(wrapper) },
+                        quarantine = ManagedCallbackQuarantine::retain,
+                    )
+                }
+            }
+        }
+        throw error
+    } finally {
+        ManagedCallbackReferenceRegistry.release(wrapper)
+    }
+}
+
+internal fun ChipDeviceController.invokeWithManagedCallback(
+    callback: InvokeCallback,
+    devicePtr: Long,
+    invokeElement: InvokeElement,
+    timedRequestTimeoutMs: Int,
+    imTimeoutMs: Int,
 ) {
     val reflection = managedCallbackReflection.getOrNull()
     if (reflection == null) {
@@ -574,9 +745,8 @@ internal fun ChipDeviceController.invokeWithManagedCallback(
                     timedRequestTimeoutMs,
                     imTimeoutMs,
                 )
-                nativeDispatchObserved = true
-            } catch (error: InvocationTargetException) {
-                nativeDispatchObserved = true
+            } catch (error: Throwable) {
+                nativeDispatchObserved = isObservedDispatchFailure(error)
                 throw error
             }
         }
@@ -598,6 +768,17 @@ internal fun ChipDeviceController.invokeWithManagedCallback(
     } finally {
         ManagedCallbackReferenceRegistry.release(wrapper)
     }
+}
+
+private fun Throwable.notifyErrorAndDone(callback: TrackingInvokeCallback) {
+    val callbackError = this as? Exception ?: Exception(message ?: toString(), this)
+    callback.onError(callbackError)
+    callback.onDone()
+}
+
+private fun Throwable.recordErrorAndDoneAndThrow(callback: TrackingInvokeCallback): Nothing {
+    notifyErrorAndDone(callback)
+    throw this
 }
 
 internal fun ChipDeviceController.subscribeToPathWithManagedCallback(

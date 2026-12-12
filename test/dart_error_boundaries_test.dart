@@ -429,11 +429,13 @@ void main() {
   group('controller request and callback lifecycle', () {
     late MethodChannelFlutterMatter platform;
     late ChipDeviceController controller;
+    late List<Map<String, dynamic>> invokeParams;
     String? failingMethod;
 
     setUp(() async {
       platform = MethodChannelFlutterMatter();
       FlutterMatterPlatform.instance = platform;
+      invokeParams = <Map<String, dynamic>>[];
       failingMethod = null;
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
           .setMockMethodCallHandler(platform.methodChannel, (call) async {
@@ -442,6 +444,12 @@ void main() {
             'code': 0,
             'jsonData': {'handle': 'lifecycle-test-controller'},
           });
+        }
+        if (call.method.endsWith('/invoke')) {
+          invokeParams.add(
+            (jsonDecode(call.arguments as String) as Map)
+                .cast<String, dynamic>(),
+          );
         }
         if (call.method.endsWith('/openPairingWindowWithPIN')) {
           if (failingMethod == 'openPairingWindowWithPIN') {
@@ -747,6 +755,128 @@ void main() {
       );
     });
 
+    test('invoke serializes suppressResponse false by default', () async {
+      await controller.invoke(
+        _RecordingInvokeCallback(),
+        1,
+        InvokeElement.create(1, 2, 3, null, null),
+      );
+
+      expect(invokeParams, hasLength(1));
+      expect(invokeParams.single['suppressResponse'], isFalse);
+      expect(invokeParams.single['timedRequestTimeoutMs'], 0);
+      expect(invokeParams.single['imTimeoutMs'], 0);
+    });
+
+    test('invoke forwards suppressResponse true', () async {
+      await controller.invoke(
+        _RecordingInvokeCallback(),
+        1,
+        InvokeElement.create(1, 2, 3, null, null),
+        suppressResponse: true,
+      );
+
+      expect(invokeParams, hasLength(1));
+      expect(invokeParams.single['suppressResponse'], isTrue);
+    });
+
+    test('timed invoke rejects suppressResponse before platform dispatch',
+        () async {
+      final callback = _RecordingInvokeCallback();
+      await expectLater(
+        controller.invoke(
+          callback,
+          1,
+          InvokeElement.create(1, 2, 3, null, null),
+          timedRequestTimeoutMs: 1000,
+          suppressResponse: true,
+        ),
+        throwsA(
+          isA<ArgumentError>()
+              .having((error) => error.name, 'name', 'timedRequestTimeoutMs')
+              .having(
+                (error) => error.message,
+                'message',
+                'Cannot combine suppressResponse with a timed invoke',
+              ),
+        ),
+      );
+
+      expect(invokeParams, isEmpty);
+      expect(
+        controller
+            .call(
+              'zgMatter://devicecontroller/InvokeCallback/onDone',
+              jsonEncode({
+                'invokeCallbackPoint': callback.hashCode.toString(),
+              }),
+            )
+            .code,
+        argsInvalid,
+      );
+    });
+
+    test('suppressed invoke success only invokes onDone', () async {
+      final callback = _RecordingInvokeCallback();
+      await controller.invoke(
+        callback,
+        1,
+        InvokeElement.create(1, 2, 3, null, null),
+        suppressResponse: true,
+      );
+
+      final result = controller.call(
+        'zgMatter://devicecontroller/InvokeCallback/onDone',
+        jsonEncode({
+          'invokeCallbackPoint': callback.hashCode.toString(),
+        }),
+      );
+      expect(result.code, successCode);
+      expect(callback.errorCount, 0);
+      expect(callback.responseCount, 0);
+      expect(callback.doneCount, 1);
+    });
+
+    test('local invoke error then onDone invokes each callback once', () async {
+      final callback = _RecordingInvokeCallback();
+      await controller.invoke(
+        callback,
+        1,
+        InvokeElement.create(1, 2, 3, null, null),
+        suppressResponse: true,
+      );
+
+      final handle = callback.hashCode.toString();
+      final errorResult = controller.call(
+        'zgMatter://devicecontroller/InvokeCallback/onError',
+        jsonEncode({
+          'invokeCallbackPoint': handle,
+          'error': 'transport failed',
+        }),
+      );
+      expect(errorResult.code, successCode);
+      expect(callback.errorCount, 1);
+
+      final doneResult = controller.call(
+        'zgMatter://devicecontroller/InvokeCallback/onDone',
+        jsonEncode({'invokeCallbackPoint': handle}),
+      );
+      expect(doneResult.code, successCode);
+      expect(callback.responseCount, 0);
+      expect(callback.doneCount, 1);
+
+      expect(
+        controller
+            .call(
+              'zgMatter://devicecontroller/InvokeCallback/onDone',
+              jsonEncode({'invokeCallbackPoint': handle}),
+            )
+            .code,
+        argsInvalid,
+      );
+      expect(callback.doneCount, 1);
+    });
+
     test('open commissioning removes callbacks after success and error',
         () async {
       final successCallback = _RecordingOpenCommissioningCallback();
@@ -870,15 +1000,18 @@ void main() {
 
 class _RecordingInvokeCallback implements InvokeCallback {
   int doneCount = 0;
+  int errorCount = 0;
+  int responseCount = 0;
 
   @override
   void onDone() => doneCount++;
 
   @override
-  void onError(Exception e) {}
+  void onError(Exception e) => errorCount++;
 
   @override
-  void onResponse(InvokeElement invokeElement, int successCode) {}
+  void onResponse(InvokeElement invokeElement, int successCode) =>
+      responseCount++;
 }
 
 class _RecordingSubscriptionCallback implements SubscriptionCallback {

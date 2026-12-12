@@ -287,6 +287,7 @@ class MatterOnOffRequest {
     this.connection,
     this.timedRequestTimeoutMs = 5000,
     this.imTimeoutMs = 0,
+    this.suppressResponse = false,
   });
 
   final int nodeId;
@@ -295,6 +296,12 @@ class MatterOnOffRequest {
   final MatterConnection? connection;
   final int timedRequestTimeoutMs;
   final int imTimeoutMs;
+
+  /// Requests a fire-and-forget invoke. A suppressed request must use a
+  /// zero timed-request timeout because a timed invoke cannot suppress its
+  /// response. Success only proves the local send; verify the peer effect
+  /// with a follow-up attribute read.
+  final bool suppressResponse;
 }
 
 class MatterInvokeResult {

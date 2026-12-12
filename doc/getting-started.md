@@ -155,7 +155,7 @@ Balance every successful acquisition with `await controller.close()` when the
 fabric session ends. `deleteDeviceController()` remains a compatibility alias;
 `destroy()` is Dart-only cleanup and does not immediately release native state.
 
-The example's `MatterIdentity` builds `ControllerParams` from a keypair, root certificate, operational certificate, and fabric ID. See [`MatterIdentity`](../example/lib/src/identity.dart#L13-L41) and [`MatterIdentityRepository.loadOrCreate`](../example/lib/src/identity.dart#L48-L67).
+The example's `MatterIdentity` builds `ControllerParams` from a keypair, root certificate, operational certificate, and fabric ID. See [`MatterIdentity`](../example/lib/src/identity.dart) and [`MatterIdentityRepository.loadOrCreate`](../example/lib/src/identity.dart).
 
 Keep the private key, certificates, setup payloads, and Wi-Fi credentials in platform secure storage. The example uses `SharedPreferences` only because it is a demo.
 
@@ -183,7 +183,7 @@ await controller.pairDevice(
 );
 ```
 
-The complete implementation, including callback completion, timeout, cancellation, and NOC issuance, is in [`MatterCommissioningService.commission`](../example/lib/src/commissioning_service.dart#L26-L93) and [`_CommissioningDelegate`](../example/lib/src/commissioning_service.dart#L208-L320).
+The complete implementation, including callback completion, timeout, cancellation, and NOC issuance, is in [`MatterCommissioningService.commission`](../example/lib/src/commissioning_service.dart) and [`_CommissioningDelegate`](../example/lib/src/commissioning_service.dart).
 
 Important behavior:
 
@@ -197,15 +197,15 @@ Important behavior:
 
 After commissioning, establish a CASE connection with `connectedDevice`, pass the returned connection context to `read`, `write`, `invoke`, or `subscribe`, and release it with `releaseConnectContext`.
 
-The complete flow, including callback-to-`Future` adapters and subscription cleanup, is in [`MatterApiService`](../example/lib/src/matter_api_service.dart#L8-L220). Continue with [Device operations](device-operations.md).
+The complete flow, including callback-to-`Future` adapters and subscription cleanup, is in [`MatterApiService`](../example/lib/src/matter_api_service.dart). Continue with [Device operations](device-operations.md).
 
 ## Try the example app
 
 The example is the runnable reference for the full UI and API flows. Its README contains the platform-specific build requirements and a source map:
 
 - [Example app](../example/README.md)
-- [Commissioning service](../example/lib/src/commissioning_service.dart#L12-L320)
-- [Device operations service](../example/lib/src/matter_api_service.dart#L8-L320)
+- [Commissioning service](../example/lib/src/commissioning_service.dart)
+- [Device operations service](../example/lib/src/matter_api_service.dart)
 
 ## Next steps
 

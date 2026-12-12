@@ -1551,17 +1551,31 @@ class ChipDeviceController implements MethodCallHandler {
 
   /// Sends an Interaction Model command to [nodeId].
   ///
-  /// Responses and failures are delivered to [callback]. Pass
+  /// Responses and failures are delivered to [callback]. With
+  /// [suppressResponse] set, a successful send reports only through
+  /// [InvokeCallback.onDone]; a local request failure reports through
+  /// [InvokeCallback.onError] followed by [InvokeCallback.onDone]. A
+  /// suppressed callback does not mean the peer received or executed the
+  /// command. Pass
   /// [connectContext] from [connectedDevice] to reuse an existing CASE
   /// connection. `timedRequestTimeoutMs` is the timed-invoke timeout and
   /// `imTimeoutMs` overrides the Interaction Model timeout where the platform
-  /// supports it. A value of zero uses the native defaults.
+  /// supports it. A value of zero uses the native defaults. A timed invoke
+  /// cannot suppress its response.
   Future<void> invoke(
       InvokeCallback callback, int nodeId, InvokeElement invokeElement,
       {Object? connectContext,
       int timedRequestTimeoutMs = 0,
-      int imTimeoutMs = 0}) async {
+      int imTimeoutMs = 0,
+      bool suppressResponse = false}) async {
     _ensureOpen('invoke');
+    if (suppressResponse && timedRequestTimeoutMs > 0) {
+      throw ArgumentError.value(
+        timedRequestTimeoutMs,
+        'timedRequestTimeoutMs',
+        'Cannot combine suppressResponse with a timed invoke',
+      );
+    }
     String callbackId = callback.hashCode.toString();
     _invokeCallbacks[callbackId] = callback;
     try {
@@ -1574,6 +1588,7 @@ class ChipDeviceController implements MethodCallHandler {
             'invokeElement': invokeElement.toJson(),
             'timedRequestTimeoutMs': timedRequestTimeoutMs,
             'imTimeoutMs': imTimeoutMs,
+            'suppressResponse': suppressResponse,
             'connectContext': connectContext
           }));
     } catch (e, s) {

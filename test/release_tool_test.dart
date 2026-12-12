@@ -9,6 +9,13 @@ environment:
   sdk: '>=3.3.3 <4.0.0'
 ''';
 
+const _podspec = '''
+Pod::Spec.new do |s|
+  s.name             = 'flutter_matter'
+  s.version          = '0.0.11'
+end
+''';
+
 const _changelog = '''
 # Changelog
 
@@ -37,6 +44,7 @@ void main() {
       final metadata = validateReleaseMetadata(
         tag: 'v0.0.11',
         pubspecContents: _pubspec,
+        podspecContents: _podspec,
         changelogContents: _changelog,
       );
 
@@ -58,6 +66,7 @@ void main() {
         () => validateReleaseMetadata(
           tag: 'v0.0.12',
           pubspecContents: _pubspec,
+          podspecContents: _podspec,
           changelogContents: _changelog,
         ),
         throwsA(
@@ -70,11 +79,31 @@ void main() {
       );
     });
 
+    test('rejects a podspec that does not match the pubspec version', () {
+      expect(
+        () => validateReleaseMetadata(
+          tag: 'v0.0.11',
+          pubspecContents: _pubspec,
+          podspecContents: _podspec.replaceFirst("0.0.11", "0.0.10"),
+          changelogContents: _changelog,
+        ),
+        throwsA(
+          isA<ReleaseToolException>().having(
+            (error) => error.message,
+            'message',
+            contains(
+                'does not match ios/flutter_matter.podspec version 0.0.10'),
+          ),
+        ),
+      );
+    });
+
     test('rejects a version missing from the changelog', () {
       expect(
         () => validateReleaseMetadata(
           tag: 'v0.0.12',
           pubspecContents: 'name: flutter_matter\nversion: 0.0.12\n',
+          podspecContents: _podspec.replaceFirst('0.0.11', '0.0.12'),
           changelogContents: _changelog,
         ),
         throwsA(

@@ -362,6 +362,7 @@ abstract class OnOffPort {
     required OperationalConnectionLease connection,
     required OnOffCommand command,
     required Duration timeout,
+    bool suppressResponse = false,
   });
 
   Future<OnOffSubscription> subscribe({
