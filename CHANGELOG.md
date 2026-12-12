@@ -1,3 +1,13 @@
+## 0.0.15
+
+### Interaction Model
+- Added optional `suppressResponse` to `ChipDeviceController.invoke` on Android and iOS. It defaults to `false` and cannot be combined with a positive `timedRequestTimeoutMs`. A suppressed successful send reports `InvokeCallback.onDone` only; completion means the local request path completed, not that the peer received or executed the command.
+- Added idempotent terminal callback handling for suppressed invokes so Android and iOS deliver one `onDone` per request; local failures report `onError` followed by `onDone`.
+- Added Android `flutter_matter_android_prefixed:1.0.7` and iOS ZGMatter patch `009-suppress-response.patch` support, with regression coverage for callback lifecycle and platform dispatch.
+
+### Device Validation
+- Extended the `onoff_invoke` device test to exercise a suppressed Toggle and verify the resulting device state through a read. The formal report contract remains schema v5 with seven fixed test IDs.
+
 ## 0.0.14
 
 ### iOS Packaging
